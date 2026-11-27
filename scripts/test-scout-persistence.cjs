@@ -15,7 +15,8 @@ const calls = []
 let updateRows = 1
 let existingRow = null
 let updateReject
-const query = (kind, payload) => {
+let legacySchema = false
+const query = (kind, payload, options) => {
   const filters = {}
   const builder = {
     eq(key, value) { filters[key] = value; return this },
@@ -32,7 +33,10 @@ const query = (kind, payload) => {
         if (updateReject) return Promise.reject(updateReject).then(resolve, reject)
         return Promise.resolve({ data: updateRows ? [{}] : [], error: null }).then(resolve, reject)
       }
-      calls.push({ kind, payload })
+      calls.push({ kind, payload, options })
+      if (kind === 'upsert' && legacySchema && options.onConflict.startsWith('team_id,')) {
+        return Promise.resolve({ data: null, error: { code: '42703', message: 'team_id does not exist' } }).then(resolve, reject)
+      }
       return Promise.resolve({ data: [], error: null }).then(resolve, reject)
     }
   }
@@ -44,7 +48,7 @@ const supabase = {
   from: (table) => {
     assert.equal(table, 'scout_entries')
     return {
-      upsert: (payload) => query('upsert', payload),
+      upsert: (payload, options) => query('upsert', payload, options),
       update: (payload) => query('update', payload),
       select: () => query('select')
     }
@@ -64,6 +68,8 @@ require.extensions['.ts'] = (module, filename) => {
 
 const { submitScoutEntry, flushOutbox, pendingCount, fetchScoutEntry, subscribeScoutEntries } = require('../src/supabase/scouting')
 const { outboxKey, enqueue } = require('../src/supabase/outbox')
+const { setStorageScope } = require('../src/data/storageScope')
+setStorageScope('scout-a', 'imagineers', '19682')
 const { scoutBackupKey } = require('../src/types/scouting')
 const entry = {
   observationKey: 'scout-a', eventCode: 'BIOBUZZ-PRACTICE', matchId: 'Q12', teamNumber: '417',
@@ -119,6 +125,16 @@ async function main() {
   assert.equal(outcome.status, 'synced')
   assert.equal(calls[0].kind, 'upsert', 'New observations keep the idempotent insert path')
   assert.equal(calls[0].payload.observation_key, 'scout-b', 'Each scout gets an independent observation identity')
+
+  calls.length = 0
+  legacySchema = true
+  outcome = await submitScoutEntry(entry, 'upsert')
+  assert.equal(outcome.status, 'synced', 'The app still writes before the team migration')
+  assert.deepEqual(calls.map((call) => call.options.onConflict), [
+    'team_id,event_code,match_id,team_number,observation_key',
+    'event_code,match_id,team_number,observation_key'
+  ])
+  legacySchema = false
 
   calls.length = 0
   updateReject = new TypeError('Failed to fetch')

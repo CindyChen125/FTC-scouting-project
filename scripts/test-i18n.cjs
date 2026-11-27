@@ -85,7 +85,14 @@ const mocks = {
     pendingCount: () => 0
   },
   'pit': { fetchPitEntry: async () => null, subscribePitEntries: (_, done) => { done(pits); return () => {} } },
-  'admin': { fetchProfiles: async () => [user], fetchScoutCounts: async () => ({ [user.userId]: 2 }) },
+  'admin': { fetchProfiles: async () => [user], fetchScoutCounts: async () => ({ [user.userId]: { matches: 2, pits: 1 } }),
+    completeTemporaryPassword: async () => ({ ok: true }) },
+  'platformAdmin': {
+    fetchTeamOverview: async () => [{ id: 'team-19682', teamNumber: '19682', name: 'Imagineers',
+      isActive: true, leaderUserId: user.userId, leaderUsername: user.username,
+      leaderDisplayName: user.displayName, leaderIsActive: true, memberCount: 1, activeMemberCount: 1 }],
+    fetchTeamMembers: async () => [user]
+  },
   'photos': { robotPhotoUrl: async () => '' },
   'xlsx': { utils: {
     json_to_sheet: (rows) => { exportedRows = rows; return {} },
@@ -97,7 +104,7 @@ const originalLoad = Module._load
 Module._load = function (request, parent, ...args) {
   if (mocks[request]) return mocks[request]
   const name = path.basename(request)
-  if (/AuthContext|ThemeContext|ActiveEventContext|ftcScout$|supabase\/(scouting|pit|admin|photos)$/.test(request) && mocks[name]) return mocks[name]
+  if (/AuthContext|ThemeContext|ActiveEventContext|ftcScout$|supabase\/(scouting|pit|admin|platformAdmin|photos)$/.test(request) && mocks[name]) return mocks[name]
   return originalLoad.call(this, request, parent, ...args)
 }
 for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module, filename) => {
@@ -112,6 +119,7 @@ const SyncStatus = require('../src/components/SyncStatus').default
 const { NOTE_OPTIONS, noteTagId, emptyAuto, emptyTeleop, emptyEndgame, scoutBackupKey, foulCategoryFor } = require('../src/types/scouting')
 const { pitBackupKey } = require('../src/types/pit')
 const { createOutbox, outboxKey } = require('../src/supabase/outbox')
+const { setStorageScope } = require('../src/data/storageScope')
 const { classifySyncFailure, safeErrorMessage } = require('../src/supabase/timeout')
 const { formatNotes } = require('../src/games/common')
 const { exportEntriesToExcel, exportPitToExcel } = require('../src/utils/exportEntries')
@@ -136,6 +144,7 @@ const pit = { eventCode: entry.eventCode, teamNumber: '417', scoutName: 'Red', s
   data: { drivetrain: 'mecanum', hiveBalls: 'both', flowerBalls: 'pollen', colorSort: true, autoActions: ['leave'], role: 'hive', notes: rawNote }, updatedAt: entry.updatedAt }
 
 async function main() {
+  setStorageScope(user.userId, 'imagineers', '19682')
   // Catch future hard-coded interface text and missing dictionary entries.
   for (const file of fs.readdirSync(path.join(__dirname, '../src'), { recursive: true }).filter((name) => /\.tsx?$/.test(name))) {
     const source = fs.readFileSync(path.join(__dirname, '../src', file), 'utf8')
@@ -457,20 +466,43 @@ async function main() {
   await flush(() => mountPoint.querySelector('.submit-btn').click())
   assert.equal(submitScoutEntryCalls, submitCallsBeforeMissingEdit, 'Missing edit target is never submitted as a new row')
 
+  const PlatformAdmin = require('../src/pages/platform/index').default
+  await mount(PlatformAdmin)
+  assert(mountPoint.textContent.includes('Imagineers'), 'Owner sees the registered team directory')
+  assert(mountPoint.textContent.includes('Create a team'), 'Owner can open team creation')
+  await flush(() => mountPoint.querySelector('.platform-team').click())
+  assert(mountPoint.textContent.includes('@Scout'), 'Owner can view the selected team members')
+  user.role = 'scout'
+  await mount(PlatformAdmin)
+  assert(mountPoint.textContent.includes('Platform Admin only'), 'Scouts cannot view the platform directory')
+  assert(!mountPoint.textContent.includes('Imagineers'), 'Denied users receive no team details')
+  user.role = 'admin'
+
   await mount(require('../src/auth/LoginScreen').default)
   await flush(() => mountPoint.querySelector('.login-btn').click())
-  assert(mountPoint.textContent.includes('Enter your username and password'))
+  assert(mountPoint.textContent.includes('Check the team number, username, and password.'))
   await flush(() => mountPoint.querySelector('.login-language-btn').click())
-  assert(mountPoint.textContent.includes('请输入用户名和密码'))
+  assert(mountPoint.textContent.includes('请检查队伍编号、用户名和密码。'))
+  await flush(() => mountPoint.querySelector('.login-language-btn').click())
+  assert(!mountPoint.querySelector('.login-switch'), 'Public registration is hidden')
+  assert(!mountPoint.textContent.includes('Register Your Team'), 'Login has no registration flow')
+  await mount(() => require('../src/auth/ChangePasswordScreen').default({ onChanged: async () => {} }))
+  assert(mountPoint.textContent.includes('Set a new password'), 'Temporary password change is visible')
+  await flush(() => mountPoint.querySelector('.login-language-btn').click())
+  assert(mountPoint.textContent.includes('设置新密码'), 'Temporary password change is bilingual')
   await flush(() => mountPoint.querySelector('.login-language-btn').click())
   await mount(require('../src/pages/settings/index').default)
   assert.equal(document.documentElement.lang, 'en', 'Preference survives remount')
   await mount(require('../src/pages/admin/index').default)
   assert(mountPoint.textContent.includes('Event Management'), 'Admins can access Event Management')
+  user.role = 'team_leader'
+  await mount(require('../src/pages/admin/index').default)
+  assert(mountPoint.textContent.includes('Event Management'), 'Team Leaders can manage their events')
+  assert(mountPoint.textContent.includes('Add scout'), 'Team Leaders can manage their scouts')
   user.role = 'scout'
   await mount(require('../src/pages/admin/index').default)
   assert.equal(mountPoint.querySelector('.event-management'), null, 'Regular scouts cannot access Event Management controls')
-  assert(mountPoint.textContent.includes('Admins only'))
+  assert(mountPoint.textContent.includes('Team leaders only'))
   user.role = 'admin'
   const eventSql = fs.readFileSync(path.join(__dirname, '../supabase/event-management.sql'), 'utf8')
   assert(eventSql.includes('if not is_admin()'), 'Event RPCs enforce administrator access server-side')
@@ -487,7 +519,9 @@ async function main() {
   assert(ownerSql.includes('select public.is_owner()'), 'Existing admin checks become owner-only')
   assert(ownerSql.includes("'scout'"), 'New account profiles default to Scout')
   const adminFunction = fs.readFileSync(path.join(__dirname, '../supabase/functions/admin-users/index.ts'), 'utf8')
-  assert(adminFunction.includes("owner?.user_id !== caller.id"), 'Account Edge Function checks the configured owner')
+  assert(adminFunction.includes("owner?.user_id === caller.id"), 'Account Edge Function checks the configured Platform Admin')
+  assert(adminFunction.includes("callerTeam?.leader_user_id === caller.id"), 'Account Edge Function checks Team Leader ownership')
+  assert(adminFunction.includes("!isPlatformAdmin && id !== callerProfile.team_id"), 'Team Leaders cannot target another team')
   assert(!adminFunction.includes("role === 'admin' ? 'admin'"), 'Account creation cannot promote a new Admin')
   const adminPage = fs.readFileSync(path.join(__dirname, '../src/pages/admin/index.tsx'), 'utf8')
   assert(!adminPage.includes('setProfileRole'), 'Admin UI has no role mutation control')
@@ -499,6 +533,6 @@ async function main() {
   }
   await flush(() => root.unmount())
   dom.window.close()
-  console.log(`Passed: ${Object.keys(messages).length} bilingual message pairs, seven pages, language switching, exact-observation edit navigation, author preservation, missing-target protection, and existing scouting regressions.`)
+  console.log(`Passed: ${Object.keys(messages).length} bilingual message pairs, platform directory access, language switching, exact-observation edit navigation, author preservation, missing-target protection, and existing scouting regressions.`)
 }
 main().then(() => process.exit(0)).catch((error) => { console.error(error); process.exit(1) })
