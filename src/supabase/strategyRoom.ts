@@ -1,5 +1,6 @@
 import { supabase } from './config'
 import { withTimeout } from './timeout'
+import { storageScopeTeamId } from '../data/storageScope'
 
 export interface StrategyParticipant {
   userId: string
@@ -48,13 +49,17 @@ export async function leaveStrategyRoom(strategyId: string, userId: string, sess
 let channelSequence = 0
 export function subscribeStrategyRoom(strategyId: string, onObjects: () => void,
   onScenario: () => void, onPresence: () => void): () => void {
+  const teamId = storageScopeTeamId()
+  const objectFilter = `strategy_id=eq.${strategyId}${teamId ? `,team_id=eq.${teamId}` : ''}`
+  const scenarioFilter = `id=eq.${strategyId}${teamId ? `,team_id=eq.${teamId}` : ''}`
   const channel = supabase.channel(`strategy_room_${strategyId}_${++channelSequence}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'strategy_objects',
-      filter: `strategy_id=eq.${strategyId}` }, onObjects)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'strategies',
-      filter: `id=eq.${strategyId}` }, onScenario)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'strategy_presence',
-      filter: `strategy_id=eq.${strategyId}` }, onPresence)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'strategy_objects', filter: objectFilter }, onObjects)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'strategy_objects', filter: objectFilter }, onObjects)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'strategies', filter: scenarioFilter }, onScenario)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'strategies', filter: scenarioFilter }, onScenario)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'strategy_presence', filter: objectFilter }, onPresence)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'strategy_presence', filter: objectFilter }, onPresence)
     .subscribe()
-  return () => { supabase.removeChannel(channel) }
+  const poll = setInterval(() => { onObjects(); onScenario(); onPresence() }, 30000)
+  return () => { clearInterval(poll); supabase.removeChannel(channel) }
 }

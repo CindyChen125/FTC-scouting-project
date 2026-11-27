@@ -36,15 +36,17 @@ export const noteTagLabel = (tag: string): string => {
   return index < 0 ? tag : NOTE_OPTIONS[index]
 }
 
-export type UserRole = 'admin' | 'scout'
+export type UserRole = 'admin' | 'team_leader' | 'scout'
 export type FoulCategory = 'none' | 'few' | 'many'
 
 export interface Profile {
   userId: string
+  teamId?: string
   username: string
   displayName: string
   role: UserRole
   isActive: boolean
+  mustChangePassword?: boolean
 }
 
 export const profileLabel = (p: Pick<Profile, 'displayName' | 'username'>) =>

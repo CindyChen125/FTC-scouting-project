@@ -3,6 +3,7 @@ import { supabase } from './config'
 import { PitData, PitEntry, pitEntryKeyPrefix, pitEntryStorageKey } from '../types/pit'
 import { withTimeout, classifySyncFailure } from './timeout'
 import { createOutbox } from './outbox'
+import { storageScopeTeamId, storageScopeUserId } from '../data/storageScope'
 import type { SubmitOutcome } from './scouting'
 
 // Pit profiles sync the same way match entries do (see scouting.ts): local
@@ -47,27 +48,40 @@ const outbox = createOutbox<PitEntry>('pitOutbox', keyOf)
 
 let channelSeq = 0
 
-const push = (entry: PitEntry) =>
-  withTimeout(supabase.from(TABLE).upsert(toRow(entry), { onConflict: 'event_code,team_number' }))
+const push = async (entry: PitEntry) => {
+  const row = toRow(entry)
+  const result = await withTimeout(supabase.from(TABLE).upsert(row,
+    { onConflict: 'team_id,event_code,team_number' }))
+  if (result.error && ['42P10', '42703'].includes(result.error.code)) {
+    return withTimeout(supabase.from(TABLE).upsert(row, { onConflict: 'event_code,team_number' }))
+  }
+  return result
+}
 
 export async function submitPitEntry(entry: PitEntry): Promise<SubmitOutcome> {
+  const account = storageScopeUserId()
+  if (!account) return { status: 'error', failure: { kind: 'permission', message: 'Sign in before saving pit data' } }
   try {
     const { error } = await push(entry)
     if (error) throw error
-    outbox.dequeue(entry)
+    if (storageScopeUserId() === account) outbox.dequeue(entry)
     return { status: 'synced' }
   } catch (err) {
-    outbox.enqueue(entry)
+    if (storageScopeUserId() === account) outbox.enqueue(entry)
     const failure = classifySyncFailure(err)
     return { status: failure.kind === 'network' ? 'queued' : 'error', failure }
   }
 }
 
 async function flushPitOutbox(): Promise<number> {
+  const account = storageScopeUserId()
+  if (!account) return 0
   for (const entry of outbox.pending()) {
+    if (storageScopeUserId() !== account) break
     try {
       const { error } = await push(entry)
       if (error) throw error
+      if (storageScopeUserId() !== account) break
       outbox.dequeue(entry)
     } catch (err) {
       // Preserve every unacknowledged profile for a later retry, including
@@ -110,7 +124,7 @@ export function subscribePitEntries(
   let active = true
 
   const emit = () => {
-    if (active) onChange(mergeEntries(remote, userId))
+    if (active && userId && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
   }
 
   const load = async () => {
@@ -118,12 +132,12 @@ export function subscribePitEntries(
       const { data, error } = await withTimeout(
         supabase.from(TABLE).select('*').order('updated_at', { ascending: false })
       )
-      if (!active) return
+      if (!active || storageScopeUserId() !== userId) return
       if (error) throw error
       remote = (data as Row[]).map(toEntry)
       emit()
     } catch (err) {
-      if (!active) return
+      if (!active || storageScopeUserId() !== userId) return
       emit()
       onError?.(err as Error)
     }
@@ -137,13 +151,18 @@ export function subscribePitEntries(
   load()
 
   // Unique channel name per subscription — see subscribeScoutEntries.
+  const teamId = storageScopeTeamId()
+  const filter = teamId ? { filter: `team_id=eq.${teamId}` } : {}
   const channel = supabase
     .channel(`pit_entries_${++channelSeq}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, () => load())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE, ...filter }, () => load())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: TABLE, ...filter }, () => load())
     .subscribe()
+  const poll = setInterval(load, 30000)
 
   return () => {
     active = false
+    clearInterval(poll)
     supabase.removeChannel(channel)
   }
 }
@@ -153,6 +172,7 @@ export async function fetchPitEntry(
   eventCode: string,
   teamNumber: string
 ): Promise<PitEntry | null> {
+  if (!userId || storageScopeUserId() !== userId) return null
   if (userId) {
     const local = Taro.getStorageSync(pitEntryStorageKey(userId, eventCode, teamNumber))
     if (local) return local as PitEntry

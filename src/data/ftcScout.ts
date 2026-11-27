@@ -1,6 +1,7 @@
 import Taro from '@tarojs/taro'
 import { supabase } from '../supabase/config'
 import { withTimeout } from '../supabase/timeout'
+import { readScopedStorage, writeScopedStorage, storageScopeUserId } from './storageScope'
 
 export const STATIONS = ['Red 1', 'Red 2', 'Blue 1', 'Blue 2'] as const
 export type Station = typeof STATIONS[number]
@@ -19,7 +20,9 @@ export interface ImportedEvent {
   fetchedAt?: number
 }
 const key = 'ftcScoutEvents:2026'
-export const readImportedEvents = (): ImportedEvent[] => Taro.getStorageSync(key) || []
+export const readImportedEvents = (): ImportedEvent[] => {
+  try { return readScopedStorage<ImportedEvent[]>(key) || [] } catch { return [] }
+}
 
 const normalizeEventName = (name: string) => name.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
@@ -37,18 +40,23 @@ export async function findFtcScoutEvent(name: string, season = 2026): Promise<{ 
 }
 
 export async function syncImportedEvents(): Promise<ImportedEvent[]> {
+  const account = storageScopeUserId()
+  if (!account) return []
   const { data, error } = await withTimeout(supabase.from('event_imports').select('data'))
   if (error) throw error
+  if (storageScopeUserId() !== account) return []
   const merged = new Map(readImportedEvents().map((event) => [event.code, event]))
   for (const row of data ?? []) {
     if (typeof row.data?.code === 'string' && Array.isArray(row.data?.matches)) merged.set(row.data.code, row.data)
   }
   const events = [...merged.values()]
-  Taro.setStorageSync(key, events)
+  writeScopedStorage(key, events)
   return events
 }
 
 export async function importEvent(input: string, season = 2026): Promise<ImportedEvent> {
+  const account = storageScopeUserId()
+  if (!account) throw new Error('Sign in before importing an event.')
   const code = input.trim().toUpperCase()
   if (!/^[A-Z0-9]{2,24}$/.test(code)) throw new Error('Enter an FTCScout event code.')
   const url = `https://api.ftcscout.org/rest/v1/events/${season}/${code}`
@@ -84,10 +92,17 @@ export async function importEvent(input: string, season = 2026): Promise<Importe
   const teams = [...new Set([...listedTeams, ...matches.flatMap((match) => Object.values(match.teams))])]
     .sort((a, b) => Number(a) - Number(b))
   const result = { code, name: event.data?.name || code, season, matches: matches.sort((a, b) => a.number - b.number), teams, fetchedAt: Date.now() }
-  Taro.setStorageSync(key, [...readImportedEvents().filter((e) => e.code !== code), result])
-  const { error } = await withTimeout(supabase.from('event_imports').upsert({
+  if (storageScopeUserId() !== account) throw new Error('Account changed during event import.')
+  writeScopedStorage(key, [...readImportedEvents().filter((e) => e.code !== code), result])
+  const row = {
     season, code, data: result, updated_at: new Date().toISOString()
-  }, { onConflict: 'season,code' }))
+  }
+  let { error } = await withTimeout(supabase.from('event_imports').upsert(row,
+    { onConflict: 'team_id,season,code' }))
+  if (error && ['42P10', '42703'].includes(error.code)) {
+    ({ error } = await withTimeout(supabase.from('event_imports').upsert(row,
+      { onConflict: 'season,code' })))
+  }
   if (error) throw new Error('Saved on this device, but sharing failed. Check database setup and retry import.')
   return result
 }
@@ -97,10 +112,10 @@ export function refreshEventImportIfStale(code: string, season = 2026, maxAgeMs 
   const normalizedCode = code.trim().toUpperCase()
   const current = readImportedEvents().find((event) => event.code === normalizedCode)
   if (current?.fetchedAt && Date.now() - current.fetchedAt < maxAgeMs) return Promise.resolve(current)
-  const key = `${season}:${normalizedCode}`
-  const existing = refreshes.get(key)
+  const requestKey = `${storageScopeUserId()}:${season}:${normalizedCode}`
+  const existing = refreshes.get(requestKey)
   if (existing) return existing
-  const request = importEvent(normalizedCode, season).finally(() => refreshes.delete(key))
-  refreshes.set(key, request)
+  const request = importEvent(normalizedCode, season).finally(() => refreshes.delete(requestKey))
+  refreshes.set(requestKey, request)
   return request
 }

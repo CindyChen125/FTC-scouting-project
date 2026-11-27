@@ -1,6 +1,6 @@
-import Taro from '@tarojs/taro'
 import { MatchScoutEntry } from '../types/scouting'
 import { reportDevelopmentError } from './timeout'
+import { readScopedStorage, writeScopedStorage, scopedStorageKey, storageScopeUserId } from '../data/storageScope'
 
 // Submissions that haven't reached Supabase yet, keyed by entry identity so
 // re-submitting the same entry replaces the pending copy instead of queuing a
@@ -9,7 +9,10 @@ import { reportDevelopmentError } from './timeout'
 // depend on this.
 export function createOutbox<T>(storageKey: string, keyOf: (item: T) => string) {
   const read = (): Record<string, T> => {
-    const stored = Taro.getStorageSync(storageKey) as Record<string, T> | undefined
+    const stored = readScopedStorage<Record<string, T>>(storageKey, (legacy) =>
+      Object.fromEntries(Object.entries(legacy).filter(([, item]) =>
+        ((item as { scoutedBy?: string; lastEditedBy?: string }).lastEditedBy ||
+          (item as { scoutedBy?: string }).scoutedBy) === storageScopeUserId())))
     if (!stored) return {}
     if (typeof stored !== 'object' || Array.isArray(stored)) {
       throw new Error('Stored synchronization queue is unreadable')
@@ -18,7 +21,7 @@ export function createOutbox<T>(storageKey: string, keyOf: (item: T) => string) 
   }
 
   const write = (outbox: Record<string, T>) => {
-    Taro.setStorageSync(storageKey, outbox)
+    writeScopedStorage(storageKey, outbox)
   }
 
   const inspect = (): Record<string, T> => {
@@ -34,6 +37,7 @@ export function createOutbox<T>(storageKey: string, keyOf: (item: T) => string) 
 
   return {
     enqueue(item: T) {
+      if (!scopedStorageKey(storageKey)) throw new Error('Sign in before queuing data')
       const outbox = read()
       outbox[keyOf(item)] = item
       write(outbox)

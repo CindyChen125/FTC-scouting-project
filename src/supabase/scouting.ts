@@ -4,6 +4,7 @@ import { MatchScoutEntry, scoutEntryStorageKey, scoutBackupKey, scoutEntryKeyPre
 import { entryEventCode } from '../data/events'
 import { withTimeout, classifySyncFailure, reportDevelopmentError, storageFailure, SyncFailure } from './timeout'
 import { enqueue, dequeue, outboxKey, pendingEntries, pendingCount } from './outbox'
+import { storageScopeTeamId, storageScopeUserId } from '../data/storageScope'
 
 const TABLE = 'scout_entries'
 
@@ -79,10 +80,18 @@ function originalQueuedTarget(entry: MatchScoutEntry, queued: MatchScoutEntry[])
 
 let channelSeq = 0
 
-const push = (entry: MatchScoutEntry) =>
-  withTimeout(
-    supabase.from(TABLE).upsert(toRow(entry), { onConflict: 'event_code,match_id,team_number,observation_key' })
+const push = async (entry: MatchScoutEntry) => {
+  const row = toRow(entry)
+  const result = await withTimeout(
+    supabase.from(TABLE).upsert(row, { onConflict: 'team_id,event_code,match_id,team_number,observation_key' })
   )
+  // The checked-in app is usable before the Stage 1 SQL is deployed.
+  if (result.error && ['42P10', '42703'].includes(result.error.code)) {
+    return withTimeout(supabase.from(TABLE).upsert(row,
+      { onConflict: 'event_code,match_id,team_number,observation_key' }))
+  }
+  return result
+}
 
 type SubmitOperation = 'upsert' | 'update'
 
@@ -157,6 +166,8 @@ export interface FlushOutcome {
 //   error  — the server responded with a schema, permission or data problem;
 //            the local/outbox copy is deliberately retained for later retry.
 export async function submitScoutEntry(entry: MatchScoutEntry, operation: SubmitOperation = 'upsert'): Promise<SubmitOutcome> {
+  const account = storageScopeUserId()
+  if (!account) return { status: 'error', failure: { kind: 'permission', message: 'Sign in before saving scouting data' } }
   const queuedBefore = operation === 'update' ? pendingEntries() : []
   const saveEntry = operation === 'update' ? originalQueuedTarget(entry, queuedBefore) : entry
   const originalQueueKey = outboxKey({ ...saveEntry, pendingSyncOperation: 'update' })
@@ -170,6 +181,7 @@ export async function submitScoutEntry(entry: MatchScoutEntry, operation: Submit
       if (error) throw error
     }
   } catch (err) {
+    if (storageScopeUserId() !== account) return { status: 'error', failure: classifySyncFailure(err) }
     reportDevelopmentError('match-scout:sync', err)
     if (err instanceof EditTargetMissingError) {
       return {
@@ -199,6 +211,7 @@ export async function submitScoutEntry(entry: MatchScoutEntry, operation: Submit
   // problem must not turn that success into a false sync failure; leaving the
   // item queued is safe because the upsert is idempotent.
   try {
+    if (storageScopeUserId() !== account) return { status: 'synced' }
     dequeue({ ...saveEntry, pendingSyncOperation: operation })
     for (const stale of staleMoves) dequeue(stale)
   } catch (cleanupError) {
@@ -209,6 +222,8 @@ export async function submitScoutEntry(entry: MatchScoutEntry, operation: Submit
 
 // Retries everything queued. Returns how many are still pending afterwards.
 export async function flushOutbox(): Promise<FlushOutcome> {
+  const account = storageScopeUserId()
+  if (!account) return { pending: 0 }
   let failure: SyncFailure | undefined
   const queued = pendingEntries()
   const latestByTarget = new Map<string, MatchScoutEntry>()
@@ -219,6 +234,7 @@ export async function flushOutbox(): Promise<FlushOutcome> {
     if (!previous || normalized.updatedAt >= previous.updatedAt) latestByTarget.set(key, normalized)
   }
   for (const [key, queuedEntry] of latestByTarget) {
+    if (storageScopeUserId() !== account) break
     try {
       const operation = queuedEntry.pendingSyncOperation ?? 'upsert'
       const entry = withoutPendingOperation(queuedEntry)
@@ -227,6 +243,7 @@ export async function flushOutbox(): Promise<FlushOutcome> {
         const { error } = await push(entry)
         if (error) throw error
       }
+      if (storageScopeUserId() !== account) break
       for (const raw of queued) {
         const normalized = raw.pendingSyncOperation === 'update' ? originalQueuedTarget(raw, queued) : raw
         if (outboxKey(normalized) === key) dequeue(raw)
@@ -306,7 +323,7 @@ export function subscribeScoutEntries(
   let active = true
 
   const emit = () => {
-    if (active) onChange(mergeEntries(remote, userId))
+    if (active && userId && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
   }
 
   const load = async () => {
@@ -317,12 +334,12 @@ export function subscribeScoutEntries(
       const { data, error } = await withTimeout(
         supabase.from(TABLE).select('*').order('updated_at', { ascending: false })
       )
-      if (!active) return
+      if (!active || storageScopeUserId() !== userId) return
       if (error) throw error
       remote = (data as Row[]).map(toEntry)
       emit()
     } catch (err) {
-      if (!active) return
+      if (!active || storageScopeUserId() !== userId) return
       // Show whatever is stored locally rather than an empty list.
       emit()
       onError?.(err as Error)
@@ -337,17 +354,23 @@ export function subscribeScoutEntries(
   emit()
   load()
 
+  const teamId = storageScopeTeamId()
+  const filter = teamId ? { filter: `team_id=eq.${teamId}` } : {}
   const channel = supabase
     // Unique per subscription. Taro keeps the previous page mounted when you
     // navigate, so the list and a detail view are subscribed at the same time
     // — reusing one channel name made the second caller throw ("cannot add
     // postgres_changes callbacks after subscribe()") and blanked the page.
     .channel(`scout_entries_${++channelSeq}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: TABLE }, () => load())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE, ...filter }, () => load())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: TABLE, ...filter }, () => load())
     .subscribe()
+  // Realtime DELETE payloads bypass row-level read policies. Refresh instead.
+  const poll = setInterval(load, 30000)
 
   return () => {
     active = false
+    clearInterval(poll)
     supabase.removeChannel(channel)
   }
 }
@@ -387,6 +410,7 @@ export async function fetchScoutEntry(
   teamNumber: string,
   observationKey = userId ?? 'legacy'
 ): Promise<MatchScoutEntry | null> {
+  if (!userId || storageScopeUserId() !== userId) return null
   const queued = pendingEntries()
   // The latest backup may be under an intermediate match/team identity from
   // an older build. Search this user's backups, then match their resolved

@@ -27,6 +27,7 @@ import {
 import { EVENTS, CURRENT_SEASON, findEvent, eventLabel, entryEventCode } from '../../data/events'
 import { readImportedEvents, syncImportedEvents } from '../../data/ftcScout'
 import { readViewedEventCode, writeViewedEventCode } from '../../data/selectedEvent'
+import { readScopedStorage, writeScopedStorage } from '../../data/storageScope'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import { officialOpr } from '../../utils/officialOpr'
 import { gameForEntry } from '../../games'
@@ -50,7 +51,7 @@ const meanOf = (breakdown: Record<string, number>, factors: string[]) =>
 
 // Each season remembers its own slider positions — the factors differ.
 const loadStoredWeights = (model: RankingModel): RankingWeights => {
-  const stored = Taro.getStorageSync(model.storageKey)
+  const stored = readScopedStorage<RankingWeights>(model.storageKey)
   return stored ? { ...model.defaultWeights, ...stored } : { ...model.defaultWeights }
 }
 
@@ -94,6 +95,15 @@ export default function CurrentData() {
     ? { ...baseModel, factors: [...baseModel.factors, { key: 'officialOpr', label: 'Official score OPR' }] }
     : baseModel, [baseModel, opr.size])
   const [weights, setWeights] = useState<RankingWeights>(() => loadStoredWeights(rankingModel))
+  useEffect(() => {
+    setEntries([])
+    setPitEntries([])
+    setNames({})
+    setQueued(0)
+    setImportedEvents(readImportedEvents())
+    setEventCode(readViewedEventCode(activeEvent.code))
+    setWeights(loadStoredWeights(rankingModel))
+  }, [userId])
   const [eventPickerOpen, setEventPickerOpen] = useState(false)
   // user id -> display name, so entries show who really scouted them even
   // after someone is renamed.
@@ -158,14 +168,14 @@ export default function CurrentData() {
   const updateWeight = (factor: string, value: number) => {
     setWeights((prev) => {
       const next = { ...prev, [factor]: value }
-      Taro.setStorageSync(rankingModel.storageKey, next)
+      writeScopedStorage(rankingModel.storageKey, next)
       return next
     })
   }
 
   const resetWeights = () => {
     setWeights({ ...rankingModel.defaultWeights })
-    Taro.setStorageSync(rankingModel.storageKey, { ...rankingModel.defaultWeights })
+    writeScopedStorage(rankingModel.storageKey, { ...rankingModel.defaultWeights })
   }
 
   const eventEntries = useMemo(

@@ -39,6 +39,7 @@ export default function StrategyScoutingPanel({ details, robots, selectedId }: P
     return subscribePitEntries(userId, setPitEntries, () => setSyncError(true))
   }, [userId])
   useEffect(() => {
+    setImportedEvents(readImportedEvents())
     if (!userId) return
     let active = true
     syncImportedEvents().then((events) => { if (active) setImportedEvents(events) }).catch(() => {})

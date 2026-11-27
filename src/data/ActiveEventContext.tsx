@@ -5,6 +5,7 @@ import { fetchCompetitionEvents, subscribeCompetitionEvents } from '../supabase/
 import { refreshEventImportIfStale } from './ftcScout'
 import { useAuth } from '../auth/AuthContext'
 import Taro from '@tarojs/taro'
+import { storageScopeUserId } from './storageScope'
 
 interface ActiveEventValue {
   activeEvent: CompetitionEvent
@@ -26,7 +27,7 @@ const ActiveEventContext = createContext<ActiveEventValue>({
 export const useActiveEvent = () => useContext(ActiveEventContext)
 
 export function ActiveEventProvider({ children }: PropsWithChildren) {
-  const { userId } = useAuth()
+  const { userId, profile } = useAuth()
   const [activeEvent, setActiveEvent] = useState(readCachedActiveEvent)
   const [events, setEvents] = useState<CompetitionEvent[]>([readCachedActiveEvent()])
   const [loading, setLoading] = useState(true)
@@ -46,19 +47,24 @@ export function ActiveEventProvider({ children }: PropsWithChildren) {
 
   const refresh = useCallback(async () => {
     try {
-      applyEvents(await fetchCompetitionEvents())
+      const next = await fetchCompetitionEvents()
+      if (storageScopeUserId() === userId) applyEvents(next)
     } catch (error) {
       setOffline(true)
       setLoading(false)
       throw error
     }
-  }, [applyEvents])
+  }, [applyEvents, userId])
 
   useEffect(() => {
     registerManagedEvents(events)
   }, [events])
 
   useEffect(() => {
+    registerManagedEvents([])
+    const cached = readCachedActiveEvent()
+    setActiveEvent(cached)
+    setEvents([cached])
     if (!userId) return
     setLoading(true)
     return subscribeCompetitionEvents(
@@ -68,7 +74,7 @@ export function ActiveEventProvider({ children }: PropsWithChildren) {
         setLoading(false)
       }
     )
-  }, [applyEvents, userId])
+  }, [applyEvents, userId, profile?.teamId, profile?.mustChangePassword])
 
   useEffect(() => {
     if (!userId || typeof Taro.onNetworkStatusChange !== 'function') return

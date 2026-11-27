@@ -2,6 +2,7 @@ import { supabase } from './config'
 import { withTimeout } from './timeout'
 import { CompetitionEvent } from '../data/events'
 import { Season } from '../types/scouting'
+import { storageScopeTeamId, storageScopeUserId } from '../data/storageScope'
 
 type EventRow = {
   id: string
@@ -23,11 +24,13 @@ const fromRow = (row: EventRow): CompetitionEvent => ({
   createdAt: row.created_at
 })
 
-let eventsRequest: Promise<CompetitionEvent[]> | null = null
+let eventsRequest: { account: string; promise: Promise<CompetitionEvent[]> } | null = null
 
 export function fetchCompetitionEvents(): Promise<CompetitionEvent[]> {
-  if (eventsRequest) return eventsRequest
-  eventsRequest = (async () => {
+  const account = storageScopeUserId()
+  if (!account) return Promise.resolve([])
+  if (eventsRequest?.account === account) return eventsRequest.promise
+  const promise = (async () => {
     const { data, error } = await withTimeout(
       supabase
         .from('competition_events')
@@ -37,9 +40,10 @@ export function fetchCompetitionEvents(): Promise<CompetitionEvent[]> {
     if (error) throw error
     return ((data ?? []) as EventRow[]).map(fromRow)
   })().finally(() => {
-    eventsRequest = null
+    if (eventsRequest?.promise === promise) eventsRequest = null
   })
-  return eventsRequest
+  eventsRequest = { account, promise }
+  return promise
 }
 
 export async function createCompetitionEvent(input: {
@@ -87,13 +91,18 @@ export function subscribeCompetitionEvents(
   }
 
   load()
+  const teamId = storageScopeTeamId()
+  const filter = teamId ? { filter: `team_id=eq.${teamId}` } : {}
   const channel = supabase
     .channel(`competition_events_${++channelSeq}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'competition_events' }, load)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'competition_events', ...filter }, load)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'competition_events', ...filter }, load)
     .subscribe()
+  const poll = setInterval(load, 30000)
 
   return () => {
     active = false
+    clearInterval(poll)
     supabase.removeChannel(channel)
   }
 }
