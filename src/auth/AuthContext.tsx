@@ -3,10 +3,14 @@ import { View, Text } from '@tarojs/components'
 import type { Session } from '@supabase/supabase-js'
 import { translate as t } from '../i18n'
 import { useLanguage } from '../i18n/LanguageContext'
-import { supabase, usernameToEmail } from '../supabase/config'
+import { supabase } from '../supabase/config'
+import { signInToTeam } from './teamAuth'
 import { withTimeout } from '../supabase/timeout'
 import { Profile, UserRole } from '../types/scouting'
 import LoginScreen from './LoginScreen'
+import ChangePasswordScreen from './ChangePasswordScreen'
+import { completeTemporaryPassword } from '../supabase/admin'
+import { setStorageScope } from '../data/storageScope'
 
 interface AuthValue {
   session: Session | null
@@ -15,9 +19,9 @@ interface AuthValue {
   loading: boolean
   isAdmin: boolean
   userId: string | null
-  signIn: (username: string, password: string) => Promise<void>
+  signIn: (teamNumber: string, username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
-  changePassword: (password: string) => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
   reloadProfile: () => Promise<void>
 }
 
@@ -44,6 +48,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const loadProfile = async (userId: string | undefined) => {
     if (!userId) {
+      setStorageScope(null)
       setProfile(null)
       setIsOwner(false)
       return
@@ -58,34 +63,44 @@ export function AuthProvider({ children }: PropsWithChildren) {
     // scout with no signal must stay signed in — being logged out at a venue
     // would be far worse than the problem this solves.
     try {
-      const [{ data, error }, { data: owner, error: ownerError }] = await Promise.all([
+      const [{ data, error }, { data: owner, error: ownerError },
+        { data: activeTeam, error: teamError }] = await Promise.all([
         withTimeout(
           supabase
             .from('profiles')
-            .select('user_id, username, display_name, role, is_active')
+            .select('user_id, team_id, username, display_name, role, is_active, must_change_password')
             .eq('user_id', userId)
             .maybeSingle()
         ),
-        withTimeout(supabase.rpc('is_owner'))
+        withTimeout(supabase.rpc('is_owner')),
+        withTimeout(supabase.rpc('current_team_id'))
       ])
       if (error) throw error
       if (ownerError) throw ownerError
+      if (teamError) throw teamError
 
-      if (!data || !data.is_active) {
-        // No row (account deleted) or deactivated — note that a deactivated
-        // user also can't read profiles at all, so both land here.
+      if (!data || !data.is_active || (!data.must_change_password && !activeTeam)) {
+        // A deleted, deactivated, or suspended account cannot enter the app.
         await supabase.auth.signOut()
+        setStorageScope(null)
         setProfile(null)
         setIsOwner(false)
         return
       }
 
+      const { data: team, error: teamLookupError } = await withTimeout(supabase.from('teams')
+        .select('team_number').eq('id', data.team_id).maybeSingle())
+      if (teamLookupError) throw teamLookupError
+      setStorageScope(userId, data.team_id, team?.team_number ?? null)
+
       setProfile({
         userId: data.user_id,
+        teamId: data.team_id,
         username: data.username,
         displayName: data.display_name ?? '',
         role: (data.role as UserRole) ?? 'scout',
-        isActive: !!data.is_active
+        isActive: !!data.is_active,
+        mustChangePassword: !!data.must_change_password
       })
       setIsOwner(owner === true)
     } catch {
@@ -99,6 +114,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return
+      setStorageScope(data.session?.user?.id ?? null)
       setSession(data.session)
       loadProfile(data.session?.user?.id).finally(() => {
         if (active) setLoading(false)
@@ -107,6 +123,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       if (!active) return
+      setStorageScope(next?.user?.id ?? null)
       setSession(next)
       loadProfile(next?.user?.id)
     })
@@ -117,23 +134,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, [])
 
-  const signIn = async (username: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email: usernameToEmail(username),
-      password
-    })
-    if (error) throw error
+  const signIn = async (teamNumber: string, username: string, password: string) => {
+    await signInToTeam({ teamNumber, username, password })
   }
 
   const signOut = async () => {
     await supabase.auth.signOut()
+    setStorageScope(null)
     setProfile(null)
     setIsOwner(false)
   }
 
-  const changePassword = async (password: string) => {
-    const { error } = await supabase.auth.updateUser({ password })
-    if (error) throw error
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    await completeTemporaryPassword(currentPassword, newPassword)
+    await loadProfile(session?.user?.id)
   }
 
   return (
@@ -163,6 +177,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       {!loading && !session && (
         <View className='auth-overlay'>
           <LoginScreen />
+        </View>
+      )}
+      {!loading && session && profile?.mustChangePassword && (
+        <View className='auth-overlay'>
+          <ChangePasswordScreen onChanged={() => loadProfile(session.user.id)} />
         </View>
       )}
       {loading && (

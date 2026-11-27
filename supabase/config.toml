@@ -1,0 +1,2 @@
+[functions.team-auth]
+verify_jwt = false
