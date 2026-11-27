@@ -1,57 +1,58 @@
-import { supabase, SUPABASE_URL } from './config'
+import { supabase } from './config'
 import { Profile, UserRole } from '../types/scouting'
 import { translate as t } from '../i18n'
-
-const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/admin-users`
 
 // Creating accounts, setting someone else's password and deleting accounts
 // need the service_role key, which can't ship in the browser — they go through
 // the admin-users Edge Function, which re-checks that the caller is an admin.
 async function callAdminFunction(action: string, args: Record<string, unknown> = {}) {
-  const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
-  if (!token) throw new Error('Not signed in')
-
-  const res = await fetch(FUNCTION_URL, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ action, ...args })
+  const { data, error } = await supabase.functions.invoke('admin-users', {
+    body: { action, ...args }
   })
-
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(body?.error || t('requestFailed', { status: res.status }))
-  return body
+  if (error) {
+    const response = (error as { context?: Response }).context
+    const body = response && typeof response.json === 'function'
+      ? await response.json().catch(() => null) : null
+    throw new Error(body?.error || t('requestFailed', { status: response?.status ?? 0 }))
+  }
+  return data
 }
 
 export const createScout = (args: {
   username: string
   displayName: string
-  password: string
+  teamId?: string
 }) => callAdminFunction('createUser', args)
 
-export const resetScoutPassword = (userId: string, password: string) =>
-  callAdminFunction('resetPassword', { userId, password })
+export const createTeam = (args: { teamNumber: string; teamName: string; username: string }) =>
+  callAdminFunction('createTeam', args)
+
+export const resetScoutPassword = (userId: string) =>
+  callAdminFunction('resetPassword', { userId })
+
+export const completeTemporaryPassword = (currentPassword: string, newPassword: string) =>
+  callAdminFunction('changeOwnPassword', { currentPassword, newPassword })
 
 export const deleteScout = (userId: string) => callAdminFunction('deleteUser', { userId })
 
 // Everything below is ordinary table access — RLS and the profiles trigger
 // decide what the caller is actually allowed to change.
 
-export async function fetchProfiles(): Promise<Profile[]> {
-  const { data, error } = await supabase
+export async function fetchProfiles(teamId?: string): Promise<Profile[]> {
+  let query = supabase
     .from('profiles')
-    .select('user_id, username, display_name, role, is_active')
-    .order('created_at', { ascending: true })
+    .select('user_id, team_id, username, display_name, role, is_active, must_change_password')
+  if (teamId) query = query.eq('team_id', teamId)
+  const { data, error } = await query.order('created_at', { ascending: true })
   if (error) throw error
   return (data ?? []).map((row) => ({
     userId: row.user_id,
+    teamId: row.team_id,
     username: row.username,
     displayName: row.display_name ?? '',
     role: (row.role as UserRole) ?? 'scout',
-    isActive: !!row.is_active
+    isActive: !!row.is_active,
+    mustChangePassword: !!row.must_change_password
   }))
 }
 
@@ -66,14 +67,22 @@ export const setProfileActive = (userId: string, isActive: boolean) =>
 export const setProfileDisplayName = (userId: string, displayName: string) =>
   updateProfile(userId, { display_name: displayName })
 
-// How many entries each scout has authored, for the admin member list.
-export async function fetchScoutCounts(): Promise<Record<string, number>> {
-  const { data, error } = await supabase.from('scout_entries').select('scouted_by')
-  if (error) throw error
-  const counts: Record<string, number> = {}
-  for (const row of data ?? []) {
-    const id = (row as { scouted_by: string | null }).scouted_by
-    if (id) counts[id] = (counts[id] ?? 0) + 1
+// RLS confines both sets of contributions to the signed-in team.
+export async function fetchScoutCounts(): Promise<Record<string, { matches: number; pits: number }>> {
+  const [matches, pits] = await Promise.all([
+    supabase.from('scout_entries').select('scouted_by'),
+    supabase.from('pit_entries').select('scouted_by')
+  ])
+  if (matches.error) throw matches.error
+  if (pits.error) throw pits.error
+  const counts: Record<string, { matches: number; pits: number }> = {}
+  for (const [kind, rows] of [['matches', matches.data], ['pits', pits.data]] as const) {
+    for (const row of rows ?? []) {
+      const id = (row as { scouted_by: string | null }).scouted_by
+      if (!id) continue
+      if (!counts[id]) counts[id] = { matches: 0, pits: 0 }
+      counts[id][kind] += 1
+    }
   }
   return counts
 }

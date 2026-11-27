@@ -16,6 +16,7 @@ import './index.scss'
 export default function Home() {
   useLanguage()
   const { profile, isAdmin, userId } = useAuth()
+  const canManageTeam = isAdmin || profile?.role === 'team_leader'
   const { activeEvent, offline: activeEventOffline } = useActiveEvent()
   const [entries, setEntries] = useState<MatchScoutEntry[]>([])
   const [importedEvents, setImportedEvents] = useState(readImportedEvents)
@@ -35,6 +36,11 @@ export default function Home() {
   ), [userId])
 
   useEffect(() => {
+    setImportedEvents(readImportedEvents())
+    setEntries([])
+    setDataMayBePartial(false)
+    setQueued(pendingCount())
+    if (!userId) return
     let active = true
     syncImportedEvents().then((events) => {
       if (active) setImportedEvents(events)
@@ -43,7 +49,7 @@ export default function Home() {
       flushOutbox().then(({ pending }) => { if (active) setQueued(pending) })
     }
     return () => { active = false }
-  }, [])
+  }, [userId])
 
   const progress = useMemo(() => {
     const scoped = entries.filter((entry) => entryEventCode(entry) === activeEvent.code)
@@ -136,9 +142,14 @@ export default function Home() {
           <View className='home-nav-item' onClick={() => goTo('/pages/data/index')}>
             <Text className='home-nav-title'>{t('See Current Data')}</Text>
           </View>
-          {isAdmin && (
+          {canManageTeam && (
             <View className='home-nav-item' onClick={() => goTo('/pages/admin/index')}>
-              <Text className='home-nav-title'>{t('管理员 Admin')}</Text>
+              <Text className='home-nav-title'>{t('Team Leader Dashboard')}</Text>
+            </View>
+          )}
+          {isAdmin && (
+            <View className='home-nav-item' onClick={() => goTo('/pages/platform/index')}>
+              <Text className='home-nav-title'>{t('Platform Admin Dashboard')}</Text>
             </View>
           )}
           <View className='home-nav-item' onClick={() => goTo('/pages/settings/index')}>

@@ -6,6 +6,7 @@ export default defineAppConfig({
     'pages/data/index',
     'pages/entry/index',
     'pages/admin/index',
+    'pages/platform/index',
     'pages/settings/index',
     'pages/strategy/index'
   ],

@@ -18,14 +18,16 @@ export default function Settings() {
   // Taro's H5 showModal has no `editable` support, so anything needing typed
   // input has to be an inline field rather than a prompt dialog.
   const [newPassword, setNewPassword] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
 
   const submitPassword = async () => {
-    if (newPassword.trim().length < 6) {
-      Taro.showToast({ title: t("密码至少6位 Password min 6"), icon: 'none' })
+    if (!currentPassword || newPassword.length < 8 || currentPassword === newPassword) {
+      Taro.showToast({ title: t('Enter your current password and a different new password (8+ characters)'), icon: 'none' })
       return
     }
     try {
-      await changePassword(newPassword.trim())
+      await changePassword(currentPassword, newPassword)
+      setCurrentPassword('')
       setNewPassword('')
       Taro.showToast({ title: t("已更新 Password updated ✓"), icon: 'success' })
     } catch (err) {
@@ -76,24 +78,29 @@ export default function Settings() {
               {profile ? `${profileLabel(profile)} (${profile.username})` : '—'}
               {isAdmin
                 ? t(' · 所有者 Owner')
+                : profile?.role === 'team_leader'
+                  ? t(' · Team Leader')
                 : profile?.role === 'admin'
                   ? t(' · 受限旧管理员 Restricted legacy admin')
                   : ''}
             </Text>
           </View>
-          {/*
-            Only the owner changes their own password here. Scouts' passwords
-            are set by the owner from the Admin page, so self-service would
-            put a scout's login out of the admin's control.
-          */}
-          {isAdmin ? (
-            <View className='settings-row'>
+          <View className='settings-row'>
               <Text className='settings-label'>{t("修改密码 Change password")}</Text>
               <Input
                 className='settings-input'
                 password
+                value={currentPassword}
+                placeholder={t('Current password')}
+                // @ts-expect-error h5-only DOM attribute
+                autoComplete='current-password'
+                onInput={(e) => setCurrentPassword(e.detail.value)}
+              />
+              <Input
+                className='settings-input'
+                password
                 value={newPassword}
-                placeholder={t("新密码 New password (min 6)")}
+                placeholder={t('New password (8+ characters)')}
                 // @ts-expect-error h5-only DOM attribute
                 autoComplete='new-password'
                 onInput={(e) => setNewPassword(e.detail.value)}
@@ -103,15 +110,7 @@ export default function Settings() {
                 <View className='pill' onClick={submitPassword}>{t("保存 Save password")}</View>
                 <View className='pill' onClick={confirmSignOut}>{t("退出登录 Sign out")}</View>
               </View>
-            </View>
-          ) : (
-            <View className='settings-row'>
-              <Text className='settings-value'>{t('忘记密码请联系管理员。 Password resets: team admin.')}</Text>
-              <View className='pill-row'>
-                <View className='pill' onClick={confirmSignOut}>{t("退出登录 Sign out")}</View>
-              </View>
-            </View>
-          )}
+          </View>
         </View>
 
         <View className='settings-section'>

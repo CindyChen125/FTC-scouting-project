@@ -161,6 +161,10 @@
 .member-row { padding-block: 20px; }
 .member-badge { border: 1px solid var(--color-border); background: var(--color-surface-subtle); }
 .member-badge.admin { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); }
+.member-badge.team_leader { border-color: var(--color-primary); color: var(--color-primary); font-weight: 700; }
+.one-time-password { border-color: var(--color-success) !important; }
+.temporary-password-value { display: block; width: fit-content; max-width: 100%; padding: 12px 16px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface-subtle); color: var(--color-text); font-size: var(--type-title); font-weight: 750; letter-spacing: .08em; overflow-wrap: anywhere; }
+.one-time-password .chip { display: inline-flex; margin-top: 16px; }
 .member-actions .chip { min-height: 40px; box-sizing: border-box; border: 1px solid var(--color-border); background: var(--color-surface-subtle); }
 .member-actions .chip.primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-primary-contrast); }
 

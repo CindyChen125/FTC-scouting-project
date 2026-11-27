@@ -26,15 +26,16 @@ const toast = (title: string, icon: 'success' | 'none' = 'none') =>
 
 export default function Admin() {
   useLanguage()
-  const { isAdmin, userId, loading } = useAuth()
+  const { isAdmin, userId, profile, loading } = useAuth()
+  const canManageTeam = isAdmin || profile?.role === 'team_leader'
   const { activeEvent, events, offline: eventsOffline, refresh: refreshEvents } = useActiveEvent()
   const [members, setMembers] = useState<Profile[]>([])
-  const [counts, setCounts] = useState<Record<string, number>>({})
+  const [counts, setCounts] = useState<Record<string, { matches: number; pits: number }>>({})
   const [busy, setBusy] = useState(false)
 
   const [newUsername, setNewUsername] = useState('')
   const [newDisplayName, setNewDisplayName] = useState('')
-  const [newPassword, setNewPassword] = useState('')
+  const [oneTimePassword, setOneTimePassword] = useState<{ username: string; password: string } | null>(null)
   const [eventName, setEventName] = useState('')
   const [eventSeason, setEventSeason] = useState(CURRENT_SEASON)
   const [eventBusy, setEventBusy] = useState(false)
@@ -44,32 +45,32 @@ export default function Admin() {
   // Declared here with the other hooks: the non-admin guard below returns
   // early, and a useState after it would run a different number of hooks
   // between renders.
-  const [editing, setEditing] = useState<{ userId: string; kind: 'rename' | 'password' } | null>(null)
+  const [editing, setEditing] = useState<{ userId: string; kind: 'rename' } | null>(null)
   const [draft, setDraft] = useState('')
 
   const reload = useCallback(async () => {
     try {
-      const [profiles, entryCounts] = await Promise.all([fetchProfiles(), fetchScoutCounts()])
+      const [profiles, entryCounts] = await Promise.all([fetchProfiles(profile?.teamId), fetchScoutCounts()])
       setMembers(profiles)
       setCounts(entryCounts)
     } catch (err) {
       toast((err as Error).message)
     }
-  }, [])
+  }, [profile?.teamId])
 
   useEffect(() => {
-    if (isAdmin) reload()
-  }, [isAdmin, reload])
+    if (canManageTeam) reload()
+  }, [canManageTeam, reload])
 
   // Guard the page itself. The database enforces this too — every admin action
   // is re-checked server-side — so this is only about not showing controls that
   // would fail.
-  if (!loading && !isAdmin) {
+  if (!loading && !canManageTeam) {
     return (
       <View className='admin-page'>
-        <AppHeader title={t("Admin")} showBack />
+        <AppHeader title={t('Team Leader Dashboard')} showBack />
         <View className='page-content'>
-          <Text className='empty-state'>{t("仅管理员可见 Admins only.")}</Text>
+          <Text className='empty-state'>{t('Team leaders only')}</Text>
         </View>
       </View>
     )
@@ -88,24 +89,33 @@ export default function Admin() {
     }
   }
 
-  const addScout = () => {
-    if (!newUsername.trim() || newPassword.length < 6) {
-      toast(t("用户名必填，密码至少6位 Username required, password min 6"))
+  const addScout = async () => {
+    if (!newUsername.trim()) {
+      toast('Enter a scout username')
       return
     }
-    run(
-      () =>
-        createScout({
-          username: newUsername.trim(),
-          displayName: newDisplayName.trim() || newUsername.trim(),
-          password: newPassword
-        }),
-      t("已创建 Scout created ✓")
-    ).then(() => {
+    setBusy(true)
+    try {
+      const result = await createScout({
+        username: newUsername.trim(), displayName: newDisplayName.trim() || newUsername.trim()
+      })
+      setOneTimePassword({ username: newUsername.trim(), password: result.temporaryPassword })
       setNewUsername('')
       setNewDisplayName('')
-      setNewPassword('')
-    })
+      await reload()
+      toast('已创建 Scout created ✓', 'success')
+    } catch (err) { toast((err as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  const resetPassword = async (member: Profile) => {
+    setBusy(true)
+    try {
+      const result = await resetScoutPassword(member.userId)
+      setOneTimePassword({ username: member.username, password: result.temporaryPassword })
+      toast('密码已重置 Password reset ✓', 'success')
+    } catch (err) { toast((err as Error).message) }
+    finally { setBusy(false) }
   }
 
   const createEvent = async () => {
@@ -148,22 +158,9 @@ export default function Admin() {
     }
   }
 
-  // Readable rather than maximally random: these get spoken across a noisy
-  // venue, so no characters that are easy to confuse (0/O, 1/l/I).
-  const generatePassword = () => {
-    const letters = 'abcdefghjkmnpqrstuvwxyz'
-    const digits = '23456789'
-    let out = ''
-    for (let i = 0; i < 5; i++) out += letters[Math.floor(Math.random() * letters.length)]
-    for (let i = 0; i < 3; i++) out += digits[Math.floor(Math.random() * digits.length)]
-    return out
-  }
-
-  const openEditor = (member: Profile, kind: 'rename' | 'password') => {
-    setEditing({ userId: member.userId, kind })
-    // Prefill a suggestion so a reset is one tap plus Save; it stays visible
-    // (not masked) because the admin has to read it out to the scout.
-    setDraft(kind === 'rename' ? profileLabel(member) : generatePassword())
+  const openEditor = (member: Profile) => {
+    setEditing({ userId: member.userId, kind: 'rename' })
+    setDraft(profileLabel(member))
   }
 
   const closeEditor = () => {
@@ -173,21 +170,11 @@ export default function Admin() {
 
   const saveEditor = (member: Profile) => {
     const value = draft.trim()
-    if (editing?.kind === 'rename') {
-      if (!value) {
-        toast(t("名字不能为空 Name required"))
-        return
-      }
-      run(() => setProfileDisplayName(member.userId, value), t("已更新 Renamed ✓")).then(closeEditor)
-    } else {
-      if (value.length < 6) {
-        toast(t("密码至少6位 Password min 6"))
-        return
-      }
-      run(() => resetScoutPassword(member.userId, value), t("密码已重置 Password reset ✓")).then(
-        closeEditor
-      )
+    if (!value) {
+      toast(t("名字不能为空 Name required"))
+      return
     }
+    run(() => setProfileDisplayName(member.userId, value), t("已更新 Renamed ✓")).then(closeEditor)
   }
 
   const confirmDelete = (member: Profile) => {
@@ -205,9 +192,15 @@ export default function Admin() {
 
   return (
     <View className='admin-page'>
-      <AppHeader title={t("Admin")} showBack />
+      <AppHeader title={t('Team Leader Dashboard')} showBack />
 
       <View className='page-content'>
+        {oneTimePassword && <View className='section-card one-time-password'>
+          <Text className='section-title'>{t('Temporary password for')} @{oneTimePassword.username}</Text>
+          <Text className='temporary-password-value'>{oneTimePassword.password}</Text>
+          <Text className='admin-hint'>{t('Share this privately with the scout. It is shown only here; ask them to change it in Settings.')}</Text>
+          <View className='chip primary' onClick={() => setOneTimePassword(null)}>{t('Done — hide password')}</View>
+        </View>}
         <View className='section-card event-management'>
           <View className='section-heading-inline'>
             <Text className='section-title'>{t('赛事管理 Event Management')}</Text>
@@ -285,19 +278,8 @@ export default function Admin() {
               onInput={(e) => setNewDisplayName(e.detail.value)}
             />
           </View>
-          <View className='field-row'>
-            <Text className='field-label'>{t("初始密码 Starting password")}</Text>
-            <Input
-              className='field-input'
-              value={newPassword}
-              placeholder={t("min 6 characters")}
-              // @ts-expect-error h5-only DOM attribute
-              autoComplete='off'
-              onInput={(e) => setNewPassword(e.detail.value)}
-            />
-          </View>
           <View className={`admin-btn ${busy ? 'busy' : ''}`} onClick={busy ? undefined : addScout}>{t("添加 Add scout")}</View>
-          <Text className='admin-hint'>{t('密码无法查看；忘记后请重置。 Passwords cannot be viewed; reset them if forgotten.')}</Text>
+          <Text className='admin-hint'>{t('A secure starter password is generated and shown once after creation.')}</Text>
         </View>
 
         <View className='section-card'>
@@ -311,11 +293,14 @@ export default function Admin() {
                   {member.userId === userId ? t("（你 you）") : ''}
                 </Text>
                 <Text className={`member-badge ${member.role}`}>
-                  {member.role === 'admin' ? t("管理员 Admin") : t("侦查员 Scout")}
+                  {member.role === 'admin' ? t("管理员 Admin") : member.role === 'team_leader' ? t('Team Leader') : t("侦查员 Scout")}
                 </Text>
               </View>
               <Text className='member-meta'>
-                @{member.username} · {counts[member.userId] ?? 0}{t("场 matches")}{member.isActive ? '' : t(" · 已停用 deactivated")}
+                @{member.username} · {member.isActive ? t('Active account') : t('Deactivated account')}
+                {member.mustChangePassword ? ` · ${t('Password change required')}` : ''}
+                {' · '}{counts[member.userId]?.matches ?? 0}{t('场 matches')}
+                {' · '}{counts[member.userId]?.pits ?? 0}{t('pit reports')}
               </Text>
 
               {editing?.userId === member.userId && (
@@ -324,34 +309,30 @@ export default function Admin() {
                     className='field-input'
                     value={draft}
                     placeholder={
-                      editing.kind === 'rename' ? t("新的显示名 New display name") : t("新密码 New password (min 6)")
+                      t("新的显示名 New display name")
                     }
                     // @ts-expect-error h5-only DOM attribute
                     autoComplete='off'
                     onInput={(e) => setDraft(e.detail.value)}
                     onConfirm={() => saveEditor(member)}
                   />
-                  {editing.kind === 'password' && (
-                    <Text className='admin-hint'>{t("记下这个密码再保存 —— 保存后就看不到了。 Write this down before saving — it can't be shown again.")}</Text>
-                  )}
                   <View className='member-actions'>
                     <View className='chip primary' onClick={() => saveEditor(member)}>{t("保存 Save")}</View>
-                    {editing.kind === 'password' && (
-                      <View className='chip' onClick={() => setDraft(generatePassword())}>{t("换一个 New suggestion")}</View>
-                    )}
                     <View className='chip' onClick={closeEditor}>{t("取消 Cancel")}</View>
                   </View>
                 </View>
               )}
 
               {member.userId === userId ? (
-                <Text className='member-protection'>{t('永久所有者账号：不可降级、停用或删除 Permanent owner — cannot be demoted, deactivated, or deleted.')}</Text>
+                <Text className='member-protection'>{isAdmin
+                  ? t('永久所有者账号：不可降级、停用或删除 Permanent owner — cannot be demoted, deactivated, or deleted.')
+                  : t('Your leader account is managed separately from Scout accounts.')}</Text>
               ) : member.role !== 'scout' ? (
                 <Text className='member-protection'>{t('旧管理员账号已锁定；请按迁移说明人工审核 Legacy admin locked — review using the migration guide.')}</Text>
               ) : (
                 <View className='member-actions'>
-                  <View className='chip' onClick={() => openEditor(member, 'rename')}>{t("重命名 Rename")}</View>
-                  <View className='chip' onClick={() => openEditor(member, 'password')}>{t("重置密码 Password")}</View>
+                  <View className='chip' onClick={() => openEditor(member)}>{t("重命名 Rename")}</View>
+                  <View className='chip' onClick={busy ? undefined : () => resetPassword(member)}>{t("重置密码 Password")}</View>
                   <View
                     className='chip'
                     onClick={() =>
