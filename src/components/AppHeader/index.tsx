@@ -8,9 +8,10 @@ interface AppHeaderProps {
   title: string
   showBack?: boolean
   onSearch?: () => void
+  hideSearch?: boolean
 }
 
-export default function AppHeader({ title, showBack = false, onSearch }: AppHeaderProps) {
+export default function AppHeader({ title, showBack = false, onSearch, hideSearch = false }: AppHeaderProps) {
   const { language, toggleLanguage, t } = useLanguage()
   useEffect(() => { Taro.setNavigationBarTitle({ title }).catch(() => {}) }, [title])
   const handleBack = () => {
@@ -41,9 +42,11 @@ export default function AppHeader({ title, showBack = false, onSearch }: AppHead
       <Text className='app-header-title'>{title}</Text>
 
       <View className='app-header-side app-header-side-right'>
-        <View className='app-header-icon-btn' onClick={handleSearch}>
-          <Text className='app-header-back-label'>{t("Search")}</Text>
-        </View>
+        {!hideSearch && (
+          <View className='app-header-icon-btn' onClick={handleSearch}>
+            <Text className='app-header-back-label'>{t("Search")}</Text>
+          </View>
+        )}
         <View
           className='app-header-language-btn'
           onClick={toggleLanguage}

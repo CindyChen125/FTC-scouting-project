@@ -11,12 +11,6 @@ export const decodeView: GameView<DecodeEntry> = {
   season: 2025,
   name: 'DECODE 2025-2026',
 
-  cardStats: (e) => [
-    { label: 'Auto goals', value: String(e.auto.nearGoalsMade + e.auto.farGoalsMade) },
-    { label: 'Teleop goals', value: String(e.teleop.nearGoalsMade + e.teleop.farGoalsMade) },
-    { label: 'Endgame', value: parkStatusLabel(e.endgame.parkStatus) }
-  ],
-
   detailSections: (e) => [
     {
       title: '自动阶段 Auto',

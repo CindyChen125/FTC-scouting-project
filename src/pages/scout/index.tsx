@@ -38,11 +38,10 @@ import { useActiveEvent } from '../../data/ActiveEventContext'
 import './index.scss'
 
 // Tap-to-count, so a scout can keep their eyes on the robot instead of typing.
-function CounterField({ label, value, onChange, steps = [1, 2, 4] }: {
+function CounterField({ label, value, onChange }: {
   label: string
   value: number
   onChange: (n: number) => void
-  steps?: number[]
 }) {
   useLanguage()
   return (
@@ -56,7 +55,7 @@ function CounterField({ label, value, onChange, steps = [1, 2, 4] }: {
           −1
         </View>
         <Text className='counter-value'>{value}</Text>
-        {steps.map((step) => (
+        {[1, 2, 4].map((step) => (
           <View key={step} className='counter-btn' onClick={() => onChange(value + step)}>+{step}</View>
         ))}
       </View>
@@ -111,7 +110,7 @@ function NoteMultiField({ tags, text, onChange }: { tags: string[], text: string
   const isOther = tags.includes(NOTE_OTHER)
   return (
     <View className='field-row'>
-      <Text className='field-label'>{t('备注（可多选） Notes (multi-select)')}</Text>
+      <Text className='field-label'>{t('备注 Notes')}</Text>
       <View className='chip-row'>
         {NOTE_OPTIONS.map((opt) => (
           <View
@@ -164,8 +163,8 @@ export default function Index() {
   const [syncFailure, setSyncFailure] = useState<SyncFailure | undefined>()
 
   const formStarted = !!matchId || !!teamNumber || !!overallNotes ||
-    auto.leave || auto.cellBalls > 0 || auto.allianceTips > 0 || auto.park || auto.noteTags.length > 0 || !!auto.noteText ||
-    teleop.cellPollen > 0 || teleop.cellNectar > 0 || teleop.allianceTips > 0 || teleop.noteTags.length > 0 || !!teleop.noteText ||
+    auto.leave || auto.cellBalls > 0 || auto.park || auto.noteTags.length > 0 || !!auto.noteText ||
+    teleop.cellPollen > 0 || teleop.cellNectar > 0 || teleop.noteTags.length > 0 || !!teleop.noteText ||
     endgame.flowerPollen > 0 || endgame.flowerNectar > 0
 
   useEffect(() => {
@@ -550,7 +549,6 @@ export default function Index() {
 
         <YesNoField label={t("远离 Leave (离开场地边墙 off the wall)")} value={auto.leave} onChange={(v) => patchAuto({ leave: v })} />
         <CounterField label={t("射入蜂房 Balls into hive")} value={auto.cellBalls} onChange={(n) => patchAuto({ cellBalls: n })} />
-        <CounterField label={t("联盟蜂巢翻转 Alliance hive tips (整个联盟 whole alliance)")} value={auto.allianceTips} onChange={(n) => patchAuto({ allianceTips: n })} steps={[1]} />
         <YesNoField label={t("自动停泊装载区 Auto park in loading zone")} value={auto.park} onChange={(v) => patchAuto({ park: v })} />
 
         <NoteMultiField tags={auto.noteTags} text={auto.noteText} onChange={patchAuto} />
@@ -564,7 +562,6 @@ export default function Index() {
           <CounterField label={t("花粉 Pollen")} value={teleop.cellPollen} onChange={(n) => patchTeleop({ cellPollen: n })} />
           <CounterField label={t("花蜜 Nectar")} value={teleop.cellNectar} onChange={(n) => patchTeleop({ cellNectar: n })} />
         </View>
-        <CounterField label={t("联盟蜂巢翻转 Alliance hive tips (整个联盟 whole alliance)")} value={teleop.allianceTips} onChange={(n) => patchTeleop({ allianceTips: n })} steps={[1]} />
 
         <Text className='subsection-title'>{t('放入花朵 Balls into flowers')}</Text>
         <View className='two-col'>
@@ -577,12 +574,13 @@ export default function Index() {
       <View className='section-card'>
         <Text className='section-title'>{t('总体备注 Overall notes')}</Text>
         <View className='field-row'>
-          <Textarea
-            className='field-textarea'
-            value={overallNotes}
-            placeholder={t("对该队的整体印象、配合建议等 Overall impression, alliance fit, strategy notes…")}
-            onInput={(e) => setOverallNotes(e.detail.value)}
-          />
+          <View className='field-textarea'>
+            <Textarea
+              className='field-textarea-input'
+              value={overallNotes}
+              onInput={(e) => setOverallNotes(e.detail.value)}
+            />
+          </View>
         </View>
       </View>
 

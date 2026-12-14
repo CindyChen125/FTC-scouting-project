@@ -17,8 +17,6 @@ export interface DetailSection {
 export interface GameView<E extends MatchScoutEntry = MatchScoutEntry> {
   season: Season
   name: string
-  // Headline numbers on a "My Scouting Data" card.
-  cardStats: (entry: E) => StatItem[]
   // Auto / Teleop / Endgame sections on the detail page.
   detailSections: (entry: E) => DetailSection[]
   // Game columns of the Excel export, in order.

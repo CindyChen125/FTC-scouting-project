@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { View, Text, Input, Picker, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
-import { translate as t, dateTime } from '../../i18n'
+import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
 import RangeSlider from '../../components/RangeSlider'
@@ -25,18 +25,19 @@ import {
   RankingWeights
 } from '../../utils/ranking'
 import { EVENTS, CURRENT_SEASON, findEvent, eventLabel, entryEventCode } from '../../data/events'
-import { readImportedEvents, syncImportedEvents } from '../../data/ftcScout'
+import { readImportedEvents, refreshEventImportIfStale, syncImportedEvents } from '../../data/ftcScout'
 import { readViewedEventCode, writeViewedEventCode } from '../../data/selectedEvent'
 import { readScopedStorage, writeScopedStorage } from '../../data/storageScope'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import { officialOpr } from '../../utils/officialOpr'
-import { gameForEntry } from '../../games'
+import EventSchedule from './EventSchedule'
+import ScoutingBrowser from './ScoutingBrowser'
 import { useAuth } from '../../auth/AuthContext'
 import { fetchProfiles } from '../../supabase/admin'
-import { exportEntriesToExcel, exportPitToExcel } from '../../utils/exportEntries'
+import { exportPitToExcel } from '../../utils/exportEntries'
 import './index.scss'
 
-type MainTab = 'mine' | 'rankings' | 'pit'
+type MainTab = 'mine' | 'rankings' | 'pit' | 'schedule'
 
 // One line of what a team told us in the pits, for ranking cards.
 const pitSummary = (p: PitEntry) =>
@@ -69,8 +70,8 @@ export default function CurrentData() {
   // Empty selection = Overall (weighted composite). One or more selected =
   // rank by the average of those factors' scores.
   const [selectedFactors, setSelectedFactors] = useState<string[]>([])
-  const [eventCode, setEventCode] = useState(() => readViewedEventCode(activeEvent.code))
-  useEffect(() => writeViewedEventCode(eventCode), [eventCode])
+  const [selection, setSelection] = useState<{ userId: string | null; code: string }>()
+  const eventCode = selection && selection.userId === userId ? selection.code : readViewedEventCode(activeEvent.code)
   const [importedEvents, setImportedEvents] = useState(readImportedEvents)
   useEffect(() => {
     if (!userId) return
@@ -85,12 +86,43 @@ export default function CurrentData() {
     ...entries.map(entryEventCode),
     ...pitEntries.map((entry) => entry.eventCode)
   ])].map(findEvent)
-  const scheduleCode = findEvent(eventCode).ftcScoutCode ?? eventCode
-  const schedule = importedEvents.find((event) => event.code === scheduleCode)?.matches
-  const opr = useMemo(() => officialOpr(schedule ?? []), [schedule])
+  const selectedEvent = managedEvents.find((event) => event.code === eventCode) ?? findEvent(eventCode)
+  const scheduleCode = selectedEvent.ftcScoutCode ?? eventCode
+  const season = selectedEvent.season
+  const importedEvent = importedEvents.find((event) => event.code === scheduleCode && (!event.season || event.season === season))
+  const linkedCode = selectedEvent.ftcScoutCode ?? importedEvent?.code
+  const [scheduleLoading, setScheduleLoading] = useState(false)
+  const [scheduleCached, setScheduleCached] = useState(false)
+  useEffect(() => {
+    setScheduleCached(false)
+    setScheduleLoading(Boolean(mainTab === 'schedule' && userId && linkedCode))
+    if ((mainTab !== 'schedule' && mainTab !== 'rankings') || !userId || !linkedCode) return
+
+    let active = true
+    const refresh = async () => {
+      try {
+        const event = await refreshEventImportIfStale(linkedCode, season, 60_000)
+        if (active) setScheduleCached(Boolean(event.fetchedAt && Date.now() - event.fetchedAt >= 60_000))
+      } catch {
+        if (active) setScheduleCached(true)
+      } finally {
+        if (active) {
+          setImportedEvents(readImportedEvents())
+          setScheduleLoading(false)
+        }
+      }
+    }
+    void refresh()
+    const timer = mainTab === 'schedule' ? setInterval(refresh, 60_000) : undefined
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [linkedCode, season, userId, mainTab])
+  const opr = useMemo(() => officialOpr(importedEvent?.matches ?? []), [importedEvent])
   const [comparison, setComparison] = useState({ eventCode: '', left: '', right: '' })
   const [partnerTeam, setPartnerTeam] = useState({ eventCode: '', number: '' })
-  const baseModel = modelForSeason(findEvent(eventCode).season)
+  const baseModel = modelForSeason(selectedEvent.season)
   const rankingModel = useMemo(() => opr.size && baseModel === modelForSeason(CURRENT_SEASON)
     ? { ...baseModel, factors: [...baseModel.factors, { key: 'officialOpr', label: 'Official score OPR' }] }
     : baseModel, [baseModel, opr.size])
@@ -101,9 +133,11 @@ export default function CurrentData() {
     setNames({})
     setQueued(0)
     setImportedEvents(readImportedEvents())
-    setEventCode(readViewedEventCode(activeEvent.code))
-    setWeights(loadStoredWeights(rankingModel))
   }, [userId])
+  useEffect(() => {
+    setSelectedFactors([])
+    setWeights(loadStoredWeights(baseModel))
+  }, [eventCode, userId, baseModel])
   const [eventPickerOpen, setEventPickerOpen] = useState(false)
   // user id -> display name, so entries show who really scouted them even
   // after someone is renamed.
@@ -120,21 +154,18 @@ export default function CurrentData() {
       .catch(() => setNames({}))
   }, [userId])
 
-  const selectedEvent = findEvent(eventCode)
   const isOverall = selectedFactors.length === 0
 
   // Displayed weight percentages are each slider's share of the total, so
   // they always add up to 100% regardless of the raw slider values.
   const totalWeight = rankingModel.factors.reduce((sum, f) => sum + (weights[f.key] ?? 0), 0)
   const weightPercent = (factor: string) =>
-    totalWeight === 0 ? 0 : Math.round((weights[factor] / totalWeight) * 100)
+    totalWeight === 0 ? 0 : Math.round(((weights[factor] ?? 0) / totalWeight) * 100)
 
   const selectEvent = (code: string) => {
-    setEventCode(code)
+    setSelection({ userId, code })
+    writeViewedEventCode(code)
     setEventPickerOpen(false)
-    // Factors are season-specific, so a selection from another season is meaningless.
-    setSelectedFactors([])
-    setWeights(loadStoredWeights(modelForSeason(findEvent(code).season)))
   }
 
   const toggleFactor = (factor: string) => {
@@ -201,14 +232,6 @@ export default function CurrentData() {
     return q ? eventPitEntries.filter((p) => p.teamNumber.toLowerCase().includes(q)) : eventPitEntries
   }, [eventPitEntries, query])
 
-  const visibleEntries = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return eventEntries
-    return eventEntries.filter(
-      (entry) => entry.matchId.toLowerCase().includes(q) || entry.teamNumber.toLowerCase().includes(q)
-    )
-  }, [eventEntries, query])
-
   // Compute the weighted composite + per-factor breakdown, then order by the
   // selected mode: Overall = composite, otherwise by the average of the
   // chosen factors.
@@ -248,7 +271,9 @@ export default function CurrentData() {
 
   return (
     <View className='data-page'>
-      <AppHeader title={t("Current Data")} showBack onSearch={() => setSearchOpen((open) => !open)} />
+      <AppHeader title={t("Current Data")} showBack
+        onSearch={mainTab === 'rankings' || mainTab === 'pit' ? () => setSearchOpen((open) => !open) : undefined}
+        hideSearch={mainTab === 'mine' || mainTab === 'schedule'} />
 
       <View className='page-content'>
         <View className='event-selector'>
@@ -275,91 +300,29 @@ export default function CurrentData() {
         </View>
 
         <View className='tab-bar'>
-          <View className={`tab-item ${mainTab === 'mine' ? 'active' : ''}`} onClick={() => setMainTab('mine')}>{t("My Scouting Data")}</View>
-          <View className={`tab-item ${mainTab === 'rankings' ? 'active' : ''}`} onClick={() => setMainTab('rankings')}>{t("Rankings")}</View>
-          <View className={`tab-item ${mainTab === 'pit' ? 'active' : ''}`} onClick={() => setMainTab('pit')}>{t("Pit")}</View>
+          {([['mine', 'Scouting'], ['schedule', 'Schedule'], ['rankings', 'Rankings'], ['pit', 'Pit']] as const)
+            .map(([tab, label]) => (
+              <Button key={tab} className={`tab-item ${mainTab === tab ? 'active' : ''}`}
+                aria-pressed={mainTab === tab} onClick={() => setMainTab(tab)}>{t(label)}</Button>
+            ))}
         </View>
 
-        {searchOpen && (
-          <Input
-            className='search-input'
-            value={query}
-            placeholder={
-              mainTab === 'mine'
-                ? t("Search by match or team #")
-                : mainTab === 'pit'
-                  ? t("Search by team #")
-                  : t("Search by team # or name")
-            }
-            // @ts-expect-error h5-only DOM attribute, prevents browser autofill from injecting saved values
-            autoComplete='off'
-            onInput={(e) => setQuery(e.detail.value)}
-          />
+        {searchOpen && (mainTab === 'rankings' || mainTab === 'pit') && (
+          <Input className='search-input' value={query}
+            placeholder={t(mainTab === 'pit' ? 'Search by team #' : 'Search by team # or name')}
+            onInput={(e) => setQuery(e.detail.value)} />
         )}
 
         {mainTab === 'mine' && (
           <>
             {syncError && (
-              <Text className='sync-error'>{t("⚠️ Can't reach the shared database — showing this device's data only.")}{queued > 0
-                  ? ` ${t('queuedEntries', { count: queued })}`
-                  : ''}
-              </Text>
+              <Text className='sync-error'>{t('Showing saved data.')}{queued > 0 ? ` ${t('queuedEntries', { count: queued })}` : ''}</Text>
             )}
-
-            {visibleEntries.length > 0 && (
-              <View
-                className='export-btn'
-                onClick={() => exportEntriesToExcel(visibleEntries, selectedEvent.name, names)}
-              >{t('Export to Excel')} ({visibleEntries.length})
-              </View>
-            )}
-
-            {visibleEntries.length === 0 && (
-              <Text className='empty-state'>
-                {entries.length === 0
-                  ? t("No scouting data saved yet.")
-                  : eventEntries.length === 0
-                    ? t('noEventEntries', { event: eventLabel(selectedEvent) })
-                    : t("No entries match your search.")}
-              </Text>
-            )}
-
-            {visibleEntries.map((entry) => (
-              <View
-                className='entry-card'
-                key={`${entry.matchId}-${entry.teamNumber}-${entry.observationKey ?? entry.scoutedBy ?? 'legacy'}`}
-                onClick={() =>
-                  Taro.navigateTo({
-                    url: `/pages/entry/index?eventCode=${encodeURIComponent(entryEventCode(entry))}&matchId=${encodeURIComponent(entry.matchId)}&teamNumber=${encodeURIComponent(entry.teamNumber)}&observationKey=${encodeURIComponent(entry.observationKey ?? entry.scoutedBy ?? 'legacy')}`
-                  })
-                }
-              >
-                <View className='entry-header'>
-                  <Text className='entry-title'>{entry.matchId} · {t('teamNumber', { number: entry.teamNumber })}</Text>
-                  <Text className={`entry-alliance ${entry.alliance}`}>{t(entry.alliance === 'red' ? 'Red' : 'Blue')}</Text>
-                </View>
-                <Text className='entry-meta'>{t("Scout:")} {(entry.scoutedBy && names[entry.scoutedBy]) || entry.scoutName || '—'}
-                  {entry.lastEditedBy && entry.lastEditedBy !== entry.scoutedBy
-                    ? t('editedBy', { name: names[entry.lastEditedBy] || '—' })
-                    : ''}
-                </Text>
-                <Text className='entry-meta'>{t("Updated:")} {dateTime(entry.updatedAt)}</Text>
-                {entry.pendingSyncOperation && (
-                  <Text className='entry-meta entry-sync-pending'>{t('sync.queued')}</Text>
-                )}
-
-                <View className='entry-stats'>
-                  {gameForEntry(entry).cardStats(entry).map((stat) => (
-                    <View className='entry-stat' key={t(stat.label)}>
-                      <Text className='entry-stat-label'>{t(stat.label)}</Text>
-                      <Text className='entry-stat-value'>{stat.value}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ))}
+            <ScoutingBrowser key={`${userId}:${eventCode}`} entries={eventEntries} eventName={selectedEvent.name} names={names} />
           </>
         )}
+
+        {mainTab === 'schedule' && <EventSchedule key={`${userId}:${eventCode}`} imported={importedEvent} loading={scheduleLoading} cached={scheduleCached} />}
 
         {mainTab === 'rankings' && (
           <>
@@ -386,26 +349,14 @@ export default function CurrentData() {
                       if (row) setPartnerTeam({ eventCode, number: row.number })
                     }}
                   >
-                    <Button size='mini'>{own ? t('ourRobot', { team: own.title }) : t("选择我方队伍 Choose our team")}</Button>
+                    <Button className='browser-control ranking-picker'>{own ? t('ourRobot', { team: own.title }) : t("选择我方队伍 Choose our team")}</Button>
                   </Picker>
                   {own && (suggestions.length > 0
-                    ? <Text>{t('strengthen', { factor: t(label ?? ''), teams: suggestions.map((row) => row.title).join(' · ') })}</Text>
-                    : <Text>{t("No clear complementary match from current scouting.")}</Text>)}
+                    ? <Text>{t('strengthen', { factor: t(label ?? ''), teams: suggestions.map((row) => row.title).join(', ') })}</Text>
+                    : <Text>{t("No partner suggestion yet.")}</Text>)}
                 </View>
               )
             })()}
-            {schedule && (
-              <View className='weights-panel'>
-                <Text className='weights-panel-title'>{t("官方比分 Official results")}</Text>
-                {schedule.filter((match) => match.redScore !== undefined && match.blueScore !== undefined).map((match) => (
-                  <View className='weight-row-head' key={match.number}>
-                    <Text>Q{match.number}</Text>
-                    <Text>{t('allianceScore', { red: match.redScore!, blue: match.blueScore! })}</Text>
-                  </View>
-                ))}
-                {!schedule.some((match) => match.redScore !== undefined) && <Text>{t('No posted scores yet. FTCScout schedules refresh automatically.')}</Text>}
-              </View>
-            )}
             <View className='rankings-header'>
               <Text className='rankings-event-meta'>
                 {selectedEvent.results
@@ -431,7 +382,7 @@ export default function CurrentData() {
                           if (choice) setComparison({ ...selected, eventCode, [side]: choice.number })
                         }}
                       >
-                        <Button size='mini'>{selected[side] ? t('teamNumber', { number: selected[side] }) : side === 'left' ? t("Team A") : t("Team B")}</Button>
+                        <Button className='browser-control ranking-picker'>{selected[side] ? t('teamNumber', { number: selected[side] }) : side === 'left' ? t("Team A") : t("Team B")}</Button>
                       </Picker>
                     ))}
                     {left && right && left.number !== right.number && rankingModel.factors.map((factor) => (

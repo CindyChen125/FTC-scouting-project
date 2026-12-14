@@ -37,6 +37,7 @@ export default function Admin() {
   const [newDisplayName, setNewDisplayName] = useState('')
   const [oneTimePassword, setOneTimePassword] = useState<{ username: string; password: string } | null>(null)
   const [eventName, setEventName] = useState('')
+  const [eventCode, setEventCode] = useState('')
   const [eventSeason, setEventSeason] = useState(CURRENT_SEASON)
   const [eventBusy, setEventBusy] = useState(false)
 
@@ -125,19 +126,21 @@ export default function Admin() {
       return
     }
 
+    const codeInput = eventCode.trim().toUpperCase()
+    if (codeInput && !/^[A-Z0-9]{2,24}$/.test(codeInput)) {
+      toast('Enter a valid event code.')
+      return
+    }
+
     setEventBusy(true)
     try {
-      let ftcScoutEvent: { code: string; name: string } | null = null
-      let lookupFailed = false
-      try { ftcScoutEvent = await findFtcScoutEvent(name, eventSeason) } catch { lookupFailed = true }
-      await createCompetitionEvent({ name, season: eventSeason, ftcScoutCode: ftcScoutEvent?.code })
-      let importWarning = lookupFailed || !ftcScoutEvent
-      if (ftcScoutEvent) {
-        try { await importEvent(ftcScoutEvent.code, eventSeason) } catch { importWarning = true }
-      }
+      const code = codeInput || (await findFtcScoutEvent(name, eventSeason).catch(() => null))?.code
+      await createCompetitionEvent({ name, season: eventSeason, ftcScoutCode: code })
+      if (code) await importEvent(code, eventSeason).catch(() => {})
       await refreshEvents()
       setEventName('')
-      toast(importWarning ? '赛事已创建；FTCScout 暂不可用或未找到唯一赛事 Event created; FTCScout unavailable or no unique match found' : '赛事已创建 Event created', importWarning ? 'none' : 'success')
+      setEventCode('')
+      toast('赛事已创建 Event created', 'success')
     } catch (error) {
       toast((error as Error).message)
     } finally {
@@ -218,6 +221,11 @@ export default function Admin() {
               />
             </View>
             <View className='field-row'>
+              <Text className='field-label'>{t('FTCScout event code (optional)')}</Text>
+              <Input className='field-input' value={eventCode} maxlength={24}
+                onInput={(event) => setEventCode(event.detail.value)} />
+            </View>
+            <View className='field-row'>
               <Text className='field-label'>{t('赛季 Season')}</Text>
               <Picker
                 textProps={{ okText: t('Confirm'), cancelText: t('Cancel') }}
@@ -240,7 +248,7 @@ export default function Admin() {
               <View className={`event-row ${event.isActive ? 'active' : ''}`} key={event.id}>
                 <View className='event-row-copy'>
                   <Text className='event-row-name'>{event.name}</Text>
-                  <Text className='event-row-meta'>{event.season} · {event.code}{event.ftcScoutCode ? ` · FTCScout ${event.ftcScoutCode}` : ''}</Text>
+                  <Text className='event-row-meta'>{event.season} / {event.ftcScoutCode ?? event.code}</Text>
                 </View>
                 {event.isActive ? (
                   <Text className='active-event-chip'>{t('当前 Active')}</Text>

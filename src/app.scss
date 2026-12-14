@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --font-scale: 1;
   --color-bg: #eef2f7;
   --color-card-bg: #ffffff;
@@ -40,6 +41,7 @@
 }
 
 :root.theme-dark, .theme-dark {
+  color-scheme: dark;
   --color-bg: #09121e;
   --color-card-bg: #111d2c;
   --color-surface-subtle: #172638;
@@ -90,7 +92,7 @@ input, textarea, button { color: inherit; }
 * { box-sizing: border-box; }
 ::selection { background: var(--color-primary); color: var(--color-primary-contrast); }
 
-.page-content { padding: 22px; padding-bottom: 80px; }
+.page-content { padding: 20px max(20px, env(safe-area-inset-right, 0px)) calc(56px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
 
 button, .page-content button {
   min-height: 44px;
@@ -118,7 +120,7 @@ input:focus-visible, textarea:focus-visible, button:focus-visible, [role='button
 }
 
 @media (max-width: 420px) {
-  .page-content { padding: 16px 14px 64px; }
+  .page-content { padding-top: 14px; padding-inline: max(14px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px)); }
 }
 
 .auth-overlay { position: fixed; inset: 0; z-index: 9999; background: var(--color-bg); overflow-y: auto; }

@@ -1,17 +1,18 @@
 .login-page {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--color-bg);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px 24px;
+  padding: calc(64PX + env(safe-area-inset-top, 0px)) max(16PX, env(safe-area-inset-right, 0px)) calc(24PX + env(safe-area-inset-bottom, 0px)) max(16PX, env(safe-area-inset-left, 0px));
 }
 
 .login-language-btn {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 16px);
-  right: 18px;
+  right: max(12PX, env(safe-area-inset-right, 0px));
   display: flex;
   min-width: 52px;
   min-height: 44px;
@@ -135,6 +136,6 @@
   outline-offset: 3px;
 }
 @media (max-width: 520px) {
-  .login-page { padding: 76px 16px 24px; align-items: flex-start; }
+  .login-page { align-items: flex-start; }
   .login-card { padding: 28px 18px; }
 }

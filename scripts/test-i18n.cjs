@@ -116,7 +116,7 @@ require.extensions['.scss'] = () => {}
 const { translate: t, setCurrentLanguage } = require('../src/i18n')
 const { LanguageProvider, useLanguage } = require('../src/i18n/LanguageContext')
 const SyncStatus = require('../src/components/SyncStatus').default
-const { NOTE_OPTIONS, noteTagId, emptyAuto, emptyTeleop, emptyEndgame, scoutBackupKey, foulCategoryFor } = require('../src/types/scouting')
+const { NOTE_OPTIONS, noteTagId, noteTagLabel, emptyAuto, emptyTeleop, emptyEndgame, scoutBackupKey, foulCategoryFor } = require('../src/types/scouting')
 const { pitBackupKey } = require('../src/types/pit')
 const { createOutbox, outboxKey } = require('../src/supabase/outbox')
 const { setStorageScope } = require('../src/data/storageScope')
@@ -175,7 +175,11 @@ async function main() {
   const before = JSON.stringify(entry)
   assert(formatNotes(entry.auto.noteTags, rawNote).includes(rawNote))
   assert.equal(t('teamNumber', { number: rawNote }).includes(rawNote), true)
-  assert.deepEqual(NOTE_OPTIONS.map(noteTagId), ['disconnected', 'mechanical-failure', 'defense', 'early-nectar', 'over-control-limit', 'stuck-on-hive', 'other'])
+  assert.deepEqual(NOTE_OPTIONS.map(noteTagId), ['disconnected', 'mechanical-failure', 'defense', 'early-nectar', 'over-control-limit', 'other'])
+  assert.equal(noteTagId(noteTagLabel('stuck-on-hive')), 'stuck-on-hive')
+  assert.equal(noteTagLabel('stuck-on-hive'), '卡在蜂巢 Stuck on hive')
+  assert.equal('allianceTips' in emptyAuto(), false)
+  assert.equal('allianceTips' in emptyTeleop(), false)
   assert.equal(foulCategoryFor({ minorFouls: 0, majorFouls: 0 }), 'none')
   assert.equal(foulCategoryFor({ minorFouls: 1, majorFouls: 2 }), 'few')
   assert.equal(foulCategoryFor({ minorFouls: 2, majorFouls: 2 }), 'many')
@@ -259,8 +263,10 @@ async function main() {
       assert.equal(fetchScoutEntryCalls, 0, 'New observation mode does not load an existing submitted row')
       const counterLines = mountPoint.querySelectorAll('.counter-line')
       assert.equal(counterLines[0].children.length, 5, 'Balls into hive keeps −1, value, +1, +2, +4')
-      assert.equal(counterLines[1].children.length, 3, 'Hive tips has only −1, value, +1')
+      assert.equal(counterLines.length, 5, 'Only robot-level counters appear on Start Scouting')
+      assert(!mountPoint.textContent.includes('Stuck on hive'), 'The legacy note tag is absent from new observations')
       const fieldLabels = [...mountPoint.querySelectorAll('.field-label')].map((label) => label.textContent)
+      assert(!fieldLabels.some((label) => label.includes('Alliance hive tips')), 'Alliance totals are absent from the form')
       assert(fieldLabels.includes('Auto park in loading zone'), 'Auto park remains on Start Scouting')
       assert(!fieldLabels.includes('Park in loading zone'), 'TeleOp park is removed from Start Scouting')
       assert(!fieldLabels.includes('Referee-called fouls (whole match)'), 'foul choice is removed from Start Scouting')
@@ -366,9 +372,9 @@ async function main() {
       assert.equal(withoutTimestamp(JSON.stringify(storage.get(draftKey))), withoutTimestamp(draft), 'UI rerenders must not change the saved scouting values')
     }
     if (page === 'data') {
-      await flush(() => mountPoint.querySelectorAll('.tab-item')[1].click())
+      await flush(() => Array.from(mountPoint.querySelectorAll('.tab-item')).find((tab) => tab.textContent === 'Rankings').click())
       assert(mountPoint.textContent.includes('reported breakdowns'))
-      await flush(() => mountPoint.querySelectorAll('.tab-item')[2].click())
+      await flush(() => Array.from(mountPoint.querySelectorAll('.tab-item')).find((tab) => tab.textContent === 'Pit').click())
       assert(mountPoint.textContent.includes(rawNote), 'Pit notes remain untouched')
     }
     if (page === 'entry') {
@@ -436,6 +442,7 @@ async function main() {
   entries = [queuedCorrection]
   route = { eventCode: entry.eventCode, matchId: 'Q13', teamNumber: '418', observationKey: 'test-user' }
   await mount(require('../src/pages/data/index').default)
+  await flush(() => mountPoint.querySelector('.browser-group .browser-row').click())
   assert(mountPoint.querySelector('.entry-sync-pending').textContent.includes('Waiting to sync'), 'Pending correction is visibly marked in the data list')
   await mount(require('../src/pages/entry/index').default)
   await flush(() => mountPoint.querySelector('.edit-btn').click())

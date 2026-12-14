@@ -25,8 +25,8 @@ export interface CompetitionEvent extends EventInfo {
 // entry here when scouting a new event.
 export const EVENTS: EventInfo[] = [
   { code: 'BIOBUZZ-PRACTICE', name: 'BIOBUZZ 练习赛 Practice & Scrimmages', season: 2026 },
-  { code: 'FPEROC', name: 'Canadian Rockies Premier Event @ KDays', season: 2025, results: fperocResults as EventResultsData },
-  { code: 'CNSHOS', name: 'The CaoLu Cup Teenage Robot Design and Build Invitational Tournament #1', season: 2025, results: caoluResults as EventResultsData }
+  { code: 'FPEROC', name: 'Canadian Rockies Premier Event @ KDays', season: 2025, ftcScoutCode: 'FPEROC', results: fperocResults as EventResultsData },
+  { code: 'CNSHOS', name: 'The CaoLu Cup Teenage Robot Design and Build Invitational Tournament #1', season: 2025, ftcScoutCode: 'CNSHOS', results: caoluResults as EventResultsData }
 ]
 
 // The event currently being scouted — the default selection and the event new
@@ -52,7 +52,9 @@ export const LEGACY_EVENT_CODE = 'FPEROC'
 export const entryEventCode = (entry: { eventCode?: string }) =>
   entry.eventCode ?? LEGACY_EVENT_CODE
 
-export const findEvent = (code: string): EventInfo =>
-  managedEvents.find((e) => e.code === code) ??
-  EVENTS.find((e) => e.code === code) ??
-  { code, name: readImportedEvents().find((event) => event.code === code)?.name ?? code, season: CURRENT_SEASON }
+export const findEvent = (code: string): EventInfo => {
+  const known = managedEvents.find((event) => event.code === code) ?? EVENTS.find((event) => event.code === code)
+  if (known) return known
+  const imported = readImportedEvents().find((event) => event.code === code)
+  return { code, name: imported?.name ?? code, season: imported?.season === 2025 ? 2025 : CURRENT_SEASON }
+}

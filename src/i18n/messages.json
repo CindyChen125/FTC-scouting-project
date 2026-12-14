@@ -1944,5 +1944,76 @@
   "保留本机版本 Keep local version": {"en": "Keep local version", "zh": "保留本机版本"},
   "采用团队版本 Use team version": {"en": "Use team version", "zh": "采用团队版本"},
   "已保留本机版本 Kept local version": {"en": "Kept local version", "zh": "已保留本机版本"},
-  "已采用团队版本 Used team version": {"en": "Used team version", "zh": "已采用团队版本"}
+  "已采用团队版本 Used team version": {"en": "Used team version", "zh": "已采用团队版本"},
+  "By team": {
+    "en": "By team",
+    "zh": "按队伍"
+  },
+  "By match": {
+    "en": "By match",
+    "zh": "按场次"
+  },
+  "Search by match #": {
+    "en": "Search by match #",
+    "zh": "搜索场次"
+  },
+  "observationCount": {
+    "en": "{count} saved",
+    "zh": "已记录 {count} 条"
+  },
+  "No scouting data saved for this event.": {
+    "en": "No observations for this event.",
+    "zh": "这项赛事还没有侦查记录。"
+  },
+  "Show more": {
+    "en": "Show more",
+    "zh": "显示更多"
+  },
+  "Scouting": {
+    "en": "Scouting",
+    "zh": "侦查记录"
+  },
+  "Schedule": {
+    "en": "Schedule",
+    "zh": "赛程"
+  },
+  "Showing saved data.": {
+    "en": "Showing saved data.",
+    "zh": "正在显示已保存的数据。"
+  },
+  "Event roster": {
+    "en": "Event roster",
+    "zh": "参赛队伍"
+  },
+  "No upcoming match for this team.": {
+    "en": "No upcoming match for this team.",
+    "zh": "这支队伍没有待打的比赛。"
+  },
+  "Loading event schedule…": {
+    "en": "Loading schedule…",
+    "zh": "正在加载赛程…"
+  },
+  "No scheduled matches for this team.": {
+    "en": "No scheduled matches for this team.",
+    "zh": "赛程中没有这支队伍的比赛。"
+  },
+  "Schedule unavailable.": {
+    "en": "Schedule unavailable.",
+    "zh": "暂无赛程。"
+  },
+  "Cached FTCScout data": {"en": "Cached FTCScout data", "zh": "FTCScout 赛事缓存"},
+  "Match status unavailable.": {"en": "Match status unavailable.", "zh": "暂无比赛状态。"},
+  "No partner suggestion yet.": {
+    "en": "No partner suggestion yet.",
+    "zh": "暂无搭档推荐。"
+  },
+  "Enter a valid event code.": {
+    "en": "Enter a valid event code.",
+    "zh": "请输入有效的赛事代码。"
+  },
+  "FTCScout schedule": {"en": "FTCScout schedule", "zh": "FTCScout 赛程"},
+  "FTCScout event code (optional)": {
+    "en": "FTCScout event code (optional)",
+    "zh": "FTCScout 赛事代码（选填）"
+  }
 }

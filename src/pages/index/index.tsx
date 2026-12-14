@@ -8,7 +8,7 @@ import SyncStatus from '../../components/SyncStatus'
 import { useAuth } from '../../auth/AuthContext'
 import { profileLabel, MatchScoutEntry } from '../../types/scouting'
 import { entryEventCode } from '../../data/events'
-import { readImportedEvents, syncImportedEvents } from '../../data/ftcScout'
+import { readImportedEvents, refreshEventImportIfStale, syncImportedEvents } from '../../data/ftcScout'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import { flushOutbox, pendingCount, subscribeScoutEntries } from '../../supabase/scouting'
 import './index.scss'
@@ -25,6 +25,22 @@ export default function Home() {
 
   useLoad(() => console.log('Home page loaded.'))
 
+  useEffect(() => {
+    setImportedEvents(readImportedEvents())
+    setEntries([])
+    setDataMayBePartial(false)
+    setQueued(pendingCount())
+    if (!userId) return
+    let active = true
+    syncImportedEvents().then((events) => {
+      if (active) setImportedEvents(events)
+    }).catch(() => {})
+    if (typeof flushOutbox === 'function') {
+      flushOutbox().then(({ pending }) => { if (active) setQueued(pending) })
+    }
+    return () => { active = false }
+  }, [userId])
+
   useEffect(() => subscribeScoutEntries(
     userId,
     (next) => {
@@ -35,28 +51,23 @@ export default function Home() {
     () => setDataMayBePartial(true)
   ), [userId])
 
+  const rosterCode = activeEvent.ftcScoutCode
+  const season = activeEvent.season
   useEffect(() => {
-    setImportedEvents(readImportedEvents())
-    setEntries([])
-    setDataMayBePartial(false)
-    setQueued(pendingCount())
-    if (!userId) return
+    if (!userId || !rosterCode) return
     let active = true
-    syncImportedEvents().then((events) => {
-      if (active) setImportedEvents(events)
-    }).catch(() => setDataMayBePartial(true))
-    if (typeof flushOutbox === 'function') {
-      flushOutbox().then(({ pending }) => { if (active) setQueued(pending) })
-    }
+    refreshEventImportIfStale(rosterCode, season).catch(() => {}).finally(() => {
+      if (active) setImportedEvents(readImportedEvents())
+    })
     return () => { active = false }
-  }, [userId])
+  }, [userId, rosterCode, season])
 
   const progress = useMemo(() => {
     const scoped = entries.filter((entry) => entryEventCode(entry) === activeEvent.code)
     const matches = new Set(scoped.map((entry) => entry.matchId.trim()).filter(Boolean))
     const coveredTeams = new Set(scoped.map((entry) => entry.teamNumber.trim()).filter(Boolean))
     const rosterCode = activeEvent.ftcScoutCode ?? activeEvent.code
-    const roster = importedEvents.find((event) => event.code === rosterCode)?.teams
+    const roster = importedEvents.find((event) => event.code === rosterCode && (!event.season || event.season === activeEvent.season))?.teams
     const missing = roster?.length
       ? [...new Set(roster.map((team) => team.trim()).filter(Boolean))].filter((team) => !coveredTeams.has(team))
       : null
@@ -70,8 +81,8 @@ export default function Home() {
       <View className='page-content home-content'>
         <View className='home-intro'>
           <View>
-            <Text className='home-title'>{t('FTC Scouting')}</Text>
-            <Text className='home-subtitle'>{activeEvent.name}{profile ? ` · ${profileLabel(profile)}` : ''}</Text>
+            <Text className='home-title'>{activeEvent.name}</Text>
+            {profile && <Text className='home-subtitle'>{profileLabel(profile)}</Text>}
           </View>
           {(dataMayBePartial || activeEventOffline) && (
             <View className='home-offline-state'>
@@ -81,21 +92,13 @@ export default function Home() {
           )}
         </View>
 
-        <View className='mission-panel'>
-          <View className='mission-copy'>
-            <Text className='mission-title'>{t('readyNextMatch')}</Text>
-          </View>
-          <View className='mission-action' role='button' onClick={() => goTo('/pages/scout/index')}>
-            <Text className='mission-action-title'>{t('Start Scouting')}</Text>
-          </View>
+        <View className='mission-action' role='button' onClick={() => goTo('/pages/scout/index')}>
+          <Text className='mission-action-title'>{t('Start Scouting')}</Text>
         </View>
 
         <View className='progress-section'>
           <View className='section-heading-row'>
-            <View>
-              <Text className='dashboard-title'>{t('scoutingProgress')}</Text>
-            </View>
-            <Text className='active-event-label'>{t('当前赛事 Active event')}: {activeEvent.name}</Text>
+            <Text className='dashboard-title'>{t('scoutingProgress')}</Text>
           </View>
 
           <View className='progress-metrics'>
@@ -126,9 +129,6 @@ export default function Home() {
             <Text className='progress-note progress-note--complete'>{t('allTeamsCovered')}</Text>
           )}
 
-          {dataMayBePartial && (
-            <Text className='progress-caveat'>{t('offlineProgressCaveat')}</Text>
-          )}
           {queued > 0 && <SyncStatus state='queued' />}
         </View>
 

@@ -163,6 +163,7 @@ export function biobuzzRows(entries: BiobuzzEntry[]): RankRow[] {
   return teams.map(({ number, list, totals }) => {
     const hive = mean(list.map((e) => e.teleop.cellPollen + e.teleop.cellNectar))
     const flowers = mean(list.map(flowerBalls))
+    const recordedTips = list.map(allianceTips).filter((tips): tips is number => tips !== undefined)
     const failures = list.filter((entry) =>
       [...(entry.auto.noteTags ?? []), ...(entry.teleop.noteTags ?? [])].some((tag) => {
         const id = noteTagId(tag)
@@ -178,7 +179,7 @@ export function biobuzzRows(entries: BiobuzzEntry[]): RankRow[] {
         auto: mean(list.map((e) => e.auto.cellBalls)),
         flowers,
         park: mean(list.map(movementPoints)),
-        tips: mean(list.map(allianceTips)),
+        ...(recordedTips.length ? { tips: mean(recordedTips) } : {}),
         reliability: 1 - failures / list.length,
         consistency: -(list.length >= 2 ? stdDev(totals) : typicalSpread)
       }

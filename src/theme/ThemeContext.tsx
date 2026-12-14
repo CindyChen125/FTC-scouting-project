@@ -64,12 +64,14 @@ export function ThemeProvider({ children }: PropsWithChildren<any>) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <View
-        className={`theme-root ${theme === 'dark' ? 'theme-dark' : ''}`}
-        style={`--font-scale: ${fontScalePercent / 100};`}
-      >
-        {children}
-      </View>
+      {process.env.TARO_ENV === 'h5' ? children : (
+        <View
+          className={`theme-root ${theme === 'dark' ? 'theme-dark' : ''}`}
+          style={`--font-scale: ${fontScalePercent / 100};`}
+        >
+          {children}
+        </View>
+      )}
     </ThemeContext.Provider>
   )
 }

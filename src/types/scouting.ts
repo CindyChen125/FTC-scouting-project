@@ -8,33 +8,26 @@ export type Season = 2025 | 2026
 
 export const NOTE_OTHER = '其他 Other'
 
-// Multi-select preset notes for Auto/Teleop. '其他 Other' reveals a free text
-// field so scouts can describe anything not covered here.
-export const NOTE_OPTIONS = [
-  '机器断联 Robot disconnected',
-  '机械故障 Mechanical failure',
-  '防守 Played defense',
-  '提前放花蜜 Early nectar in flower',
-  '持有超过4个 Held more than 4',
-  '卡在蜂巢 Stuck on hive',
-  NOTE_OTHER
-]
-
-const NOTE_IDS = [
-  'disconnected', 'mechanical-failure', 'defense', 'early-nectar',
-  'over-control-limit', 'stuck-on-hive', 'other'
-]
-
-// Accept the original bilingual labels when loading older entries or drafts.
-export const noteTagId = (tag: string): string => {
-  const index = NOTE_OPTIONS.indexOf(tag)
-  return index < 0 ? tag : NOTE_IDS[index]
+const NOTE_LABELS: Record<string, string> = {
+  disconnected: '机器断联 Robot disconnected',
+  'mechanical-failure': '机械故障 Mechanical failure',
+  defense: '防守 Played defense',
+  'early-nectar': '提前放花蜜 Early nectar in flower',
+  'over-control-limit': '持有超过4个 Held more than 4',
+  'stuck-on-hive': '卡在蜂巢 Stuck on hive',
+  other: NOTE_OTHER
 }
 
-export const noteTagLabel = (tag: string): string => {
-  const index = NOTE_IDS.indexOf(tag)
-  return index < 0 ? tag : NOTE_OPTIONS[index]
-}
+export const NOTE_OPTIONS = Object.entries(NOTE_LABELS)
+  .filter(([id]) => id !== 'stuck-on-hive')
+  .map(([, label]) => label)
+
+// Accept either stored IDs or the original bilingual labels.
+export const noteTagId = (tag: string): string =>
+  Object.entries(NOTE_LABELS).find(([, label]) => label === tag)?.[0] ?? tag
+
+export const noteTagLabel = (tag: string): string =>
+  Object.prototype.hasOwnProperty.call(NOTE_LABELS, tag) ? NOTE_LABELS[tag] : tag
 
 export type UserRole = 'admin' | 'team_leader' | 'scout'
 export type FoulCategory = 'none' | 'few' | 'many'
@@ -115,18 +108,11 @@ export interface DecodeEntry extends EntryBase {
 }
 
 // ---- BIOBUZZ 2026-2027 ----
-//
-// A scout watches one robot, so ball counts are that robot's own. Hive tips
-// belong to the whole alliance (either robot's shots can finish one), so they
-// are recorded as the alliance total the scout saw.
-
-// noteTags holds any number of NOTE_OPTIONS values; noteText is the free text
-// used only when '其他 Other' is among the selected tags.
 export interface AutoData {
   leave: boolean
   // Balls this robot launched into its alliance's upward-facing cell.
   cellBalls: number
-  allianceTips: number
+  allianceTips?: number // Historical alliance total.
   park: boolean
   noteTags: string[]
   noteText: string
@@ -140,7 +126,7 @@ export interface TeleopData {
   majorFouls?: number
   cellPollen: number
   cellNectar: number
-  allianceTips: number
+  allianceTips?: number // Historical alliance total.
   noteTags: string[]
   noteText: string
 }
@@ -162,7 +148,6 @@ export type MatchScoutEntry = DecodeEntry | BiobuzzEntry
 export const emptyAuto = (): AutoData => ({
   leave: false,
   cellBalls: 0,
-  allianceTips: 0,
   park: false,
   noteTags: [],
   noteText: ''
@@ -172,7 +157,6 @@ export const emptyTeleop = (): TeleopData => ({
   foulCategory: 'none',
   cellPollen: 0,
   cellNectar: 0,
-  allianceTips: 0,
   noteTags: [],
   noteText: ''
 })
