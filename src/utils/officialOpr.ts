@@ -3,7 +3,7 @@ import type { ScheduledMatch } from '../data/ftcScout'
 // Fit alliance scores from the qualification matches that have posted scores.
 // If the schedule cannot identify individual contributions, omit the estimate.
 export function officialOpr(matches: ScheduledMatch[]): Map<string, number> {
-  const rows = matches.flatMap((match) => (['Red', 'Blue'] as const).flatMap((color) => {
+  const rows = matches.filter((match) => match.level !== 'playoff').flatMap((match) => (['Red', 'Blue'] as const).flatMap((color) => {
     const a = match.teams[`${color} 1`]
     const b = match.teams[`${color} 2`]
     const score = color === 'Red' ? match.redScore : match.blueScore

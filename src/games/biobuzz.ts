@@ -20,18 +20,14 @@ export const hiveBalls = (e: BiobuzzEntry) =>
 
 export const flowerBalls = (e: BiobuzzEntry) => e.endgame.flowerPollen + e.endgame.flowerNectar
 
-export const allianceTips = (e: BiobuzzEntry) => e.auto.allianceTips + e.teleop.allianceTips
+export const allianceTips = (e: BiobuzzEntry) =>
+  e.auto.allianceTips === undefined && e.teleop.allianceTips === undefined
+    ? undefined
+    : (e.auto.allianceTips ?? 0) + (e.teleop.allianceTips ?? 0)
 
 export const biobuzzView: GameView<BiobuzzEntry> = {
   season: 2026,
   name: 'BIOBUZZ 2026-2027',
-
-  cardStats: (e) => [
-    { label: 'Hive balls', value: String(hiveBalls(e)) },
-    { label: 'Flower balls', value: String(flowerBalls(e)) },
-    { label: 'Alliance tips', value: String(allianceTips(e)) },
-    { label: 'Park', value: yesNo(e.endgame.park) }
-  ],
 
   detailSections: (e) => [
     {
@@ -39,7 +35,9 @@ export const biobuzzView: GameView<BiobuzzEntry> = {
       rows: [
         { label: '远离 Leave', value: yesNo(e.auto.leave) },
         { label: '射入蜂房 Balls into hive', value: String(e.auto.cellBalls) },
-        { label: '联盟蜂巢翻转 Alliance hive tips', value: String(e.auto.allianceTips) },
+        ...(e.auto.allianceTips === undefined ? [] : [
+          { label: '联盟蜂巢翻转 Alliance hive tips', value: String(e.auto.allianceTips) }
+        ]),
         { label: '自动停泊 Auto park', value: yesNo(e.auto.park) },
         { label: '备注 Notes', value: formatNotes(e.auto.noteTags, e.auto.noteText) }
       ]
@@ -49,7 +47,9 @@ export const biobuzzView: GameView<BiobuzzEntry> = {
       rows: [
         { label: '花粉射入蜂房 Pollen into hive', value: String(e.teleop.cellPollen) },
         { label: '花蜜射入蜂房 Nectar into hive', value: String(e.teleop.cellNectar) },
-        { label: '联盟蜂巢翻转 Alliance hive tips', value: String(e.teleop.allianceTips) },
+        ...(e.teleop.allianceTips === undefined ? [] : [
+          { label: '联盟蜂巢翻转 Alliance hive tips', value: String(e.teleop.allianceTips) }
+        ]),
         { label: '全场犯规 Match fouls', value: foulCategoryLabel(foulCategoryFor(e.teleop)) },
         { label: '备注 Notes', value: formatNotes(e.teleop.noteTags, e.teleop.noteText) }
       ]
@@ -67,12 +67,12 @@ export const biobuzzView: GameView<BiobuzzEntry> = {
   exportColumns: (e) => ({
     'Auto: Leave': yesNo(e.auto.leave),
     'Auto: Balls Into Hive': e.auto.cellBalls,
-    'Auto: Alliance Tips': e.auto.allianceTips,
+    'Auto: Alliance Tips': e.auto.allianceTips ?? '',
     'Auto: Park': yesNo(e.auto.park),
     'Auto: Notes': formatNotes(e.auto.noteTags, e.auto.noteText),
     'Teleop: Pollen Into Hive': e.teleop.cellPollen,
     'Teleop: Nectar Into Hive': e.teleop.cellNectar,
-    'Teleop: Alliance Tips': e.teleop.allianceTips,
+    'Teleop: Alliance Tips': e.teleop.allianceTips ?? '',
     'Match: Foul Category': foulCategoryLabel(foulCategoryFor(e.teleop)),
     // Keep the legacy columns so older numeric observations remain available
     // to analysts without asking new scouts to count exact fouls.

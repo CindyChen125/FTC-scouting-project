@@ -1,5 +1,6 @@
 import { Text, View } from '@tarojs/components'
 import { useLanguage } from '../../i18n/LanguageContext'
+import { displayUserName } from '../../types/scouting'
 import { StrategyRecord } from '../../strategy/strategyRecord'
 import { useStrategyRoom } from '../../strategy/useStrategyRoom'
 
@@ -35,7 +36,7 @@ export default function StrategyRoomPanel({ record, room, currentUserId }: Props
       <Text className='strategy-scout-section-title'>{t('房间成员 Room participants')}</Text>
       {!room.participants.length && <Text className='strategy-help'>{t('正在获取成员列表 Loading participants')}</Text>}
       {room.participants.map((person) => <View key={person.sessionId} className='strategy-room-person'>
-        <Text>{person.displayName || person.userId.slice(0, 8)}{person.userId === currentUserId ? ` · ${t('我 Me')}` : ''}</Text>
+        <Text>{person.displayName ? displayUserName(person.displayName) : person.userId.slice(0, 8)}{person.userId === currentUserId ? ` · ${t('我 Me')}` : ''}</Text>
         <Text>{objectLabel(person.editingKey)}</Text>
       </View>)}
     </>}

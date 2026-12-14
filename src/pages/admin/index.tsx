@@ -5,7 +5,7 @@ import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
 import { useAuth } from '../../auth/AuthContext'
-import { Profile, profileLabel } from '../../types/scouting'
+import { displayUserName, Profile, profileLabel } from '../../types/scouting'
 import { CURRENT_SEASON } from '../../data/events'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import { createCompetitionEvent, activateCompetitionEvent } from '../../supabase/events'
@@ -37,6 +37,7 @@ export default function Admin() {
   const [newDisplayName, setNewDisplayName] = useState('')
   const [oneTimePassword, setOneTimePassword] = useState<{ username: string; password: string } | null>(null)
   const [eventName, setEventName] = useState('')
+  const [eventCode, setEventCode] = useState('')
   const [eventSeason, setEventSeason] = useState(CURRENT_SEASON)
   const [eventBusy, setEventBusy] = useState(false)
 
@@ -125,19 +126,21 @@ export default function Admin() {
       return
     }
 
+    const codeInput = eventCode.trim().toUpperCase()
+    if (codeInput && !/^[A-Z0-9]{2,24}$/.test(codeInput)) {
+      toast('Enter a valid event code.')
+      return
+    }
+
     setEventBusy(true)
     try {
-      let ftcScoutEvent: { code: string; name: string } | null = null
-      let lookupFailed = false
-      try { ftcScoutEvent = await findFtcScoutEvent(name, eventSeason) } catch { lookupFailed = true }
-      await createCompetitionEvent({ name, season: eventSeason, ftcScoutCode: ftcScoutEvent?.code })
-      let importWarning = lookupFailed || !ftcScoutEvent
-      if (ftcScoutEvent) {
-        try { await importEvent(ftcScoutEvent.code, eventSeason) } catch { importWarning = true }
-      }
+      const code = codeInput || (await findFtcScoutEvent(name, eventSeason).catch(() => null))?.code
+      await createCompetitionEvent({ name, season: eventSeason, ftcScoutCode: code })
+      if (code) await importEvent(code, eventSeason).catch(() => {})
       await refreshEvents()
       setEventName('')
-      toast(importWarning ? '赛事已创建；FTCScout 暂不可用或未找到唯一赛事 Event created; FTCScout unavailable or no unique match found' : '赛事已创建 Event created', importWarning ? 'none' : 'success')
+      setEventCode('')
+      toast('赛事已创建 Event created', 'success')
     } catch (error) {
       toast((error as Error).message)
     } finally {
@@ -180,7 +183,7 @@ export default function Admin() {
   const confirmDelete = (member: Profile) => {
     Taro.showModal({
       title: t("删除账号 Delete account"),
-      content: t('deleteAccount', { name: profileLabel(member) }),
+      content: t('deleteAccount', { name: displayUserName(profileLabel(member)) }),
       confirmText: t("删除"),
       cancelText: t("取消"),
       confirmColor: '#e05252',
@@ -196,7 +199,7 @@ export default function Admin() {
 
       <View className='page-content'>
         {oneTimePassword && <View className='section-card one-time-password'>
-          <Text className='section-title'>{t('Temporary password for')} @{oneTimePassword.username}</Text>
+          <Text className='section-title'>{t('Temporary password for')} @{displayUserName(oneTimePassword.username)}</Text>
           <Text className='temporary-password-value'>{oneTimePassword.password}</Text>
           <Text className='admin-hint'>{t('Share this privately with the scout. It is shown only here; ask them to change it in Settings.')}</Text>
           <View className='chip primary' onClick={() => setOneTimePassword(null)}>{t('Done — hide password')}</View>
@@ -215,6 +218,12 @@ export default function Admin() {
                 value={eventName}
                 placeholder={t('例如：杭州资格赛 2 Hangzhou Qualifier 2')}
                 onInput={(event) => setEventName(event.detail.value)}
+              />
+            </View>
+            <View className='field-row'>
+              <Text className='field-label'>{t('FTCScout event code (optional)')}</Text>
+              <Input className='field-input' value={eventCode} maxlength={24}
+                onInput={(event) => setEventCode(event.detail.value)}
               />
             </View>
             <View className='field-row'>
@@ -240,7 +249,7 @@ export default function Admin() {
               <View className={`event-row ${event.isActive ? 'active' : ''}`} key={event.id}>
                 <View className='event-row-copy'>
                   <Text className='event-row-name'>{event.name}</Text>
-                  <Text className='event-row-meta'>{event.season} · {event.code}{event.ftcScoutCode ? ` · FTCScout ${event.ftcScoutCode}` : ''}</Text>
+                  <Text className='event-row-meta'>{event.season} / {event.ftcScoutCode ?? event.code}</Text>
                 </View>
                 {event.isActive ? (
                   <Text className='active-event-chip'>{t('当前 Active')}</Text>
@@ -289,7 +298,7 @@ export default function Admin() {
             <View className='member-row' key={member.userId}>
               <View className='member-head'>
                 <Text className='member-name'>
-                  {profileLabel(member)}
+                  {displayUserName(profileLabel(member))}
                   {member.userId === userId ? t("（你 you）") : ''}
                 </Text>
                 <Text className={`member-badge ${member.role}`}>
@@ -297,7 +306,7 @@ export default function Admin() {
                 </Text>
               </View>
               <Text className='member-meta'>
-                @{member.username} · {member.isActive ? t('Active account') : t('Deactivated account')}
+                @{displayUserName(member.username)} · {member.isActive ? t('Active account') : t('Deactivated account')}
                 {member.mustChangePassword ? ` · ${t('Password change required')}` : ''}
                 {' · '}{counts[member.userId]?.matches ?? 0}{t('场 matches')}
                 {' · '}{counts[member.userId]?.pits ?? 0}{t('pit reports')}
@@ -332,7 +341,7 @@ export default function Admin() {
               ) : (
                 <View className='member-actions'>
                   <View className='chip' onClick={() => openEditor(member)}>{t("重命名 Rename")}</View>
-                  <View className='chip' onClick={busy ? undefined : () => resetPassword(member)}>{t("重置密码 Password")}</View>
+                  <View className='chip' aria-disabled={busy} onClick={busy ? undefined : () => resetPassword(member)}>{t("重置密码 Password")}</View>
                   <View
                     className='chip'
                     onClick={() =>

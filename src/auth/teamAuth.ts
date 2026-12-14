@@ -5,11 +5,6 @@ interface TeamCredentials {
   username: string
   password: string
 }
-interface TeamRegistration extends TeamCredentials {
-  teamName: string
-  email: string
-}
-
 async function callTeamAuth(body: Record<string, string>) {
   const { data, error } = await supabase.functions.invoke('team-auth', { body })
   if (error) {
@@ -28,8 +23,4 @@ export async function signInToTeam({ teamNumber, username, password }: TeamCrede
     access_token: data.access_token, refresh_token: data.refresh_token
   })
   if (error) throw error
-}
-
-export async function registerTeam({ teamNumber, teamName, username, email, password }: TeamRegistration) {
-  await callTeamAuth({ action: 'register', teamNumber, teamName, username, email, password })
 }

@@ -7,24 +7,15 @@ import './index.scss'
 interface AppHeaderProps {
   title: string
   showBack?: boolean
-  onSearch?: () => void
 }
 
-export default function AppHeader({ title, showBack = false, onSearch }: AppHeaderProps) {
+export default function AppHeader({ title, showBack = false }: AppHeaderProps) {
   const { language, toggleLanguage, t } = useLanguage()
   useEffect(() => { Taro.setNavigationBarTitle({ title }).catch(() => {}) }, [title])
   const handleBack = () => {
     Taro.navigateBack().catch(() => {
       Taro.reLaunch({ url: '/pages/index/index' })
     })
-  }
-
-  const handleSearch = () => {
-    if (onSearch) {
-      onSearch()
-      return
-    }
-    Taro.navigateTo({ url: '/pages/data/index' }).catch(() => {})
   }
 
   return (
@@ -41,9 +32,6 @@ export default function AppHeader({ title, showBack = false, onSearch }: AppHead
       <Text className='app-header-title'>{title}</Text>
 
       <View className='app-header-side app-header-side-right'>
-        <View className='app-header-icon-btn' onClick={handleSearch}>
-          <Text className='app-header-back-label'>{t("Search")}</Text>
-        </View>
         <View
           className='app-header-language-btn'
           onClick={toggleLanguage}

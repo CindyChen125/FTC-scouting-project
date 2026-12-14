@@ -14,6 +14,7 @@ const taro = {
 const calls = []
 let updateRows = 1
 let existingRow = null
+let qualificationRows = []
 let updateReject
 let legacySchema = false
 const query = (kind, payload, options) => {
@@ -33,11 +34,11 @@ const query = (kind, payload, options) => {
         if (updateReject) return Promise.reject(updateReject).then(resolve, reject)
         return Promise.resolve({ data: updateRows ? [{}] : [], error: null }).then(resolve, reject)
       }
-      calls.push({ kind, payload, options })
+      calls.push({ kind, payload, options, filters: { ...filters } })
       if (kind === 'upsert' && legacySchema && options.onConflict.startsWith('team_id,')) {
         return Promise.resolve({ data: null, error: { code: '42703', message: 'team_id does not exist' } }).then(resolve, reject)
       }
-      return Promise.resolve({ data: [], error: null }).then(resolve, reject)
+      return Promise.resolve({ data: kind === 'select' ? qualificationRows : [], error: null }).then(resolve, reject)
     }
   }
   return builder
@@ -98,9 +99,10 @@ async function main() {
   }
   outcome = await submitScoutEntry(corrected, 'update')
   assert.equal(outcome.status, 'synced')
-  assert.equal(calls[0].payload.match_id, 'Q13')
-  assert.equal(calls[0].payload.team_number, '418')
-  assert.deepEqual(calls[0].filters, {
+  const correction = calls.find((call) => call.kind === 'update')
+  assert.equal(correction.payload.match_id, 'Q13')
+  assert.equal(correction.payload.team_number, '418')
+  assert.deepEqual(correction.filters, {
     event_code: 'BIOBUZZ-PRACTICE', match_id: 'Q12', team_number: '417', observation_key: 'scout-a'
   }, 'Corrections update the original row')
 
@@ -123,18 +125,32 @@ async function main() {
   updateRows = 1
   outcome = await submitScoutEntry({ ...entry, observationKey: 'scout-b', scoutedBy: 'scout-b' }, 'upsert')
   assert.equal(outcome.status, 'synced')
-  assert.equal(calls[0].kind, 'upsert', 'New observations keep the idempotent insert path')
-  assert.equal(calls[0].payload.observation_key, 'scout-b', 'Each scout gets an independent observation identity')
+  assert.equal(calls.find((call) => call.kind === 'upsert').payload.observation_key, 'scout-b', 'Each scout gets an independent observation identity')
 
   calls.length = 0
   legacySchema = true
   outcome = await submitScoutEntry(entry, 'upsert')
   assert.equal(outcome.status, 'synced', 'The app still writes before the team migration')
-  assert.deepEqual(calls.map((call) => call.options.onConflict), [
+  assert.deepEqual(calls.filter((call) => call.kind === 'upsert').map((call) => call.options.onConflict), [
     'team_id,event_code,match_id,team_number,observation_key',
     'event_code,match_id,team_number,observation_key'
   ])
   legacySchema = false
+
+  calls.length = 0
+  await submitScoutEntry({ ...entry, matchId: 'Q0012' })
+  assert.equal(calls.find((call) => call.kind === 'upsert').payload.match_id, 'Q12', 'New matches use one canonical spelling')
+  calls.length = 0
+  qualificationRows = [{ match_id: 'Q012' }]
+  await submitScoutEntry(entry)
+  assert.equal(calls.find((call) => call.kind === 'upsert').payload.match_id, 'Q012', 'An existing padded row is reused')
+  outcome = await submitScoutEntry(corrected, 'update')
+  assert.equal(outcome.status, 'synced', 'An alias for a different match does not block a correction')
+  qualificationRows = [{ match_id: 'Q013' }]
+  outcome = await submitScoutEntry(corrected, 'update')
+  assert.equal(outcome.editConflict, true, 'Corrections cannot move onto a padded alias for an existing observation')
+  qualificationRows = []
+  assert.equal(outboxKey({ ...entry, matchId: 'Q012' }), outboxKey(entry), 'New observations share a retry slot across spellings')
 
   calls.length = 0
   updateReject = new TypeError('Failed to fetch')

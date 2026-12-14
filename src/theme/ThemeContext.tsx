@@ -33,7 +33,7 @@ function loadFontScalePercent(): number {
     : DEFAULT_FONT_SCALE_PERCENT
 }
 
-export function ThemeProvider({ children }: PropsWithChildren<any>) {
+export function ThemeProvider({ children }: PropsWithChildren) {
   const [theme, setThemeState] = useState<ThemeMode>(loadTheme)
   const [fontScalePercent, setFontScalePercentState] = useState<number>(loadFontScalePercent)
 
@@ -44,7 +44,7 @@ export function ThemeProvider({ children }: PropsWithChildren<any>) {
 
   useEffect(() => {
     if (typeof document === 'undefined') return
-    document.documentElement.style.setProperty('--font-scale', String(fontScalePercent / 100))
+    document.documentElement.style.setProperty('--font-scale-preference', String(fontScalePercent / 100))
   }, [fontScalePercent])
 
   const setTheme = (next: ThemeMode) => {
@@ -64,12 +64,14 @@ export function ThemeProvider({ children }: PropsWithChildren<any>) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <View
-        className={`theme-root ${theme === 'dark' ? 'theme-dark' : ''}`}
-        style={`--font-scale: ${fontScalePercent / 100};`}
-      >
-        {children}
-      </View>
+      {process.env.TARO_ENV === 'h5' ? children : (
+        <View
+          className={`theme-root ${theme === 'dark' ? 'theme-dark' : ''}`}
+          style={`--font-scale-preference: ${fontScalePercent / 100};`}
+        >
+          {children}
+        </View>
+      )}
     </ThemeContext.Provider>
   )
 }

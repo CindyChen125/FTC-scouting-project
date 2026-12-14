@@ -1,5 +1,5 @@
 import { EventTeamResult } from '../types/ranking'
-import { BiobuzzEntry, Season , noteTagId } from '../types/scouting'
+import { BiobuzzEntry, Season, normalizeMatchId, noteTagId } from '../types/scouting'
 import { hiveBalls, flowerBalls, allianceTips, movementPoints } from '../games/biobuzz'
 import { translate as tr } from '../i18n'
 
@@ -23,7 +23,7 @@ export interface RankingModel {
 export interface RankRow {
   number: string
   title: string
-  meta: string
+  facts: { label: string; value: number | string }[]
   raw: Record<string, number>
 }
 
@@ -89,7 +89,10 @@ export const decodeRows = (teams: EventTeamResult[]): RankRow[] =>
   teams.map((t) => ({
     number: String(t.number),
     title: `${t.number} · ${t.name}`,
-    meta: tr('qualificationRank', { wins: t.wins, losses: t.losses, ties: t.ties, rank: t.rank }),
+    facts: [
+      { label: tr('Qualification rank'), value: t.rank },
+      { label: tr('Win–loss–tie'), value: `${t.wins}–${t.losses}–${t.ties}` }
+    ],
     raw: {
       auto: t.oprAuto,
       teleop: t.oprTeleop,
@@ -133,7 +136,7 @@ export function latestBiobuzzObservations(entries: BiobuzzEntry[]): BiobuzzEntry
   // in the data list and export so disagreements remain reviewable.
   const perMatch = new Map<string, BiobuzzEntry>()
   for (const entry of entries) {
-    const key = JSON.stringify([entry.eventCode, entry.matchId, entry.teamNumber.trim()])
+    const key = JSON.stringify([entry.eventCode, normalizeMatchId(entry.matchId), entry.teamNumber.trim()])
     const previous = perMatch.get(key)
     if (!previous || entry.updatedAt > previous.updatedAt) perMatch.set(key, entry)
   }
@@ -163,6 +166,7 @@ export function biobuzzRows(entries: BiobuzzEntry[]): RankRow[] {
   return teams.map(({ number, list, totals }) => {
     const hive = mean(list.map((e) => e.teleop.cellPollen + e.teleop.cellNectar))
     const flowers = mean(list.map(flowerBalls))
+    const recordedTips = list.map(allianceTips).filter((tips): tips is number => tips !== undefined)
     const failures = list.filter((entry) =>
       [...(entry.auto.noteTags ?? []), ...(entry.teleop.noteTags ?? [])].some((tag) => {
         const id = noteTagId(tag)
@@ -172,13 +176,18 @@ export function biobuzzRows(entries: BiobuzzEntry[]): RankRow[] {
     return {
       number,
       title: tr('teamNumber', { number }),
-      meta: tr('teamSummary', { count: list.length, failures, hive: round1(mean(list.map(hiveBalls))), flowers: round1(flowers) }),
+      facts: [
+        { label: tr('matchesScouted'), value: list.length },
+        { label: tr('Breakdowns'), value: failures },
+        { label: tr('Avg. hive balls'), value: round1(mean(list.map(hiveBalls))) },
+        { label: tr('Avg. flower balls'), value: round1(flowers) }
+      ],
       raw: {
         hive,
         auto: mean(list.map((e) => e.auto.cellBalls)),
         flowers,
         park: mean(list.map(movementPoints)),
-        tips: mean(list.map(allianceTips)),
+        ...(recordedTips.length ? { tips: mean(recordedTips) } : {}),
         reliability: 1 - failures / list.length,
         consistency: -(list.length >= 2 ? stdDev(totals) : typicalSpread)
       }

@@ -1,5 +1,5 @@
 import { supabase } from './config'
-import { Profile, UserRole } from '../types/scouting'
+import { normalizeMatchId, Profile, UserRole } from '../types/scouting'
 import { translate as t } from '../i18n'
 
 // Creating accounts, setting someone else's password and deleting accounts
@@ -35,6 +35,24 @@ export const completeTemporaryPassword = (currentPassword: string, newPassword: 
 
 export const deleteScout = (userId: string) => callAdminFunction('deleteUser', { userId })
 
+export const profileFromRow = (row: {
+  user_id: string
+  team_id: string
+  username: string
+  display_name: string | null
+  role: UserRole | null
+  is_active: boolean
+  must_change_password: boolean
+}): Profile => ({
+  userId: row.user_id,
+  teamId: row.team_id,
+  username: row.username,
+  displayName: row.display_name ?? '',
+  role: row.role ?? 'scout',
+  isActive: row.is_active,
+  mustChangePassword: row.must_change_password
+})
+
 // Everything below is ordinary table access — RLS and the profiles trigger
 // decide what the caller is actually allowed to change.
 
@@ -45,15 +63,7 @@ export async function fetchProfiles(teamId?: string): Promise<Profile[]> {
   if (teamId) query = query.eq('team_id', teamId)
   const { data, error } = await query.order('created_at', { ascending: true })
   if (error) throw error
-  return (data ?? []).map((row) => ({
-    userId: row.user_id,
-    teamId: row.team_id,
-    username: row.username,
-    displayName: row.display_name ?? '',
-    role: (row.role as UserRole) ?? 'scout',
-    isActive: !!row.is_active,
-    mustChangePassword: !!row.must_change_password
-  }))
+  return (data ?? []).map(profileFromRow)
 }
 
 async function updateProfile(userId: string, patch: Record<string, unknown>) {
@@ -70,19 +80,25 @@ export const setProfileDisplayName = (userId: string, displayName: string) =>
 // RLS confines both sets of contributions to the signed-in team.
 export async function fetchScoutCounts(): Promise<Record<string, { matches: number; pits: number }>> {
   const [matches, pits] = await Promise.all([
-    supabase.from('scout_entries').select('scouted_by'),
+    supabase.from('scout_entries').select('scouted_by, event_code, match_id, team_number'),
     supabase.from('pit_entries').select('scouted_by')
   ])
   if (matches.error) throw matches.error
   if (pits.error) throw pits.error
   const counts: Record<string, { matches: number; pits: number }> = {}
-  for (const [kind, rows] of [['matches', matches.data], ['pits', pits.data]] as const) {
-    for (const row of rows ?? []) {
-      const id = (row as { scouted_by: string | null }).scouted_by
-      if (!id) continue
-      if (!counts[id]) counts[id] = { matches: 0, pits: 0 }
-      counts[id][kind] += 1
-    }
+  const observed = new Set<string>()
+  for (const row of matches.data ?? []) {
+    if (!row.scouted_by) continue
+    const key = JSON.stringify([row.scouted_by, row.event_code, normalizeMatchId(row.match_id), row.team_number])
+    if (observed.has(key)) continue
+    observed.add(key)
+    const scout = counts[row.scouted_by] ??= { matches: 0, pits: 0 }
+    scout.matches += 1
+  }
+  for (const row of pits.data ?? []) {
+    if (!row.scouted_by) continue
+    const scout = counts[row.scouted_by] ??= { matches: 0, pits: 0 }
+    scout.pits += 1
   }
   return counts
 }

@@ -23,7 +23,7 @@ const one = (value: number | null) => value === null ? '—' : value.toFixed(1)
 const percent = (value: number | null) => value === null ? '—' : `${Math.round(value * 100)}%`
 
 export default function StrategyScoutingPanel({ details, robots, selectedId }: Props) {
-  const { t, language } = useLanguage()
+  const { t } = useLanguage()
   const { userId } = useAuth()
   const [entries, setEntries] = useState<MatchScoutEntry[]>([])
   const [pitEntries, setPitEntries] = useState<PitEntry[]>([])
@@ -63,7 +63,7 @@ export default function StrategyScoutingPanel({ details, robots, selectedId }: P
     try { stored = Taro.getStorageSync?.(baseModel.storageKey) || {} } catch { /* use shared defaults */ }
     return buildEventScoutingInsights(eventCode, entries, pitEntries, opr,
       { ...baseModel.defaultWeights, ...stored })
-  }, [eventCode, entries, pitEntries, opr, language])
+  }, [eventCode, entries, pitEntries, opr])
   const selectedNumber = robotNumber(selectedId)
   const selected = selectedNumber ? insights.teams.get(selectedNumber) : undefined
   const selectedRobot = robots.find((robot) => robot.id === selectedId)!
@@ -147,9 +147,11 @@ export default function StrategyScoutingPanel({ details, robots, selectedId }: P
       <Text className='strategy-help'>{t('选择至少两台已填写队号的机器人。 Select at least two robots with team numbers.')}</Text>
       <View className='strategy-scout-compare-choices'>{robots.map((robot) => <View key={robot.id}
         className={`strategy-action strategy-action-text ${comparisonIds.includes(robot.id) ? 'active' : ''}`}
-        onClick={() => toggleCompare(robot.id)}><Text>{robot.number || robot.id.toUpperCase()}</Text></View>)}</View>
+        onClick={() => toggleCompare(robot.id)}
+      ><Text>{robot.number || robot.id.toUpperCase()}</Text></View>)}</View>
       {compared.length >= 2 ? <View className='strategy-scout-table-scroll'><View className='strategy-scout-table'
-        style={{ gridTemplateColumns: `minmax(155px, 1.2fr) repeat(${compared.length}, minmax(120px, 1fr))` }}>
+        style={{ gridTemplateColumns: `minmax(155px, 1.2fr) repeat(${compared.length}, minmax(120px, 1fr))` }}
+      >
         <Text>{t('指标 Metric')}</Text>{compared.map((item) => <Text key={item.id}>#{item.number}</Text>)}
         {metricRows.map((metric) => <View key={metric.label} className='strategy-scout-table-row'>
           <Text>{t(metric.label)}</Text>{compared.map((item) => <Text key={item.id}>{metric.value(insights.teams.get(item.number))}</Text>)}

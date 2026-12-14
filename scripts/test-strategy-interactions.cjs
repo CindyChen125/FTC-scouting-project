@@ -49,6 +49,7 @@ for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module
 }
 require.extensions['.scss'] = () => {}
 const Strategy = require(path.resolve(__dirname, '../src/pages/strategy/index.tsx')).default
+const StrategyFull = require(path.resolve(__dirname, '../src/pages/strategy/StrategyFull.tsx')).default
 const act = async (fn) => React.act(async () => { await fn() })
 const root = createRoot(document.getElementById('root'))
 const mouse = (element, type, x, y) => element.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
@@ -56,7 +57,7 @@ const robot = () => document.querySelector('.strategy-robot-red')
 const center = () => document.querySelector('.strategy-coordinate').textContent
 
 async function main() {
-  await act(() => root.render(h(Strategy)))
+  await act(() => root.render(h(StrategyFull)))
   const field = document.querySelector('#strategy-viewport')
   assert(robot() && field)
   assert(center().includes('8.0, 54.0'))
@@ -125,8 +126,22 @@ async function main() {
   await act(() => tabs[1].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })))
   assert(document.querySelector('.strategy-robot-tab-red').textContent.includes('123'), 'team identity carries across phases')
 
+  await act(() => root.render(h(Strategy)))
+  const sandbox = document.querySelector('#strategy-viewport')
+  const start = parseFloat(robot().style.left)
+  await act(() => {
+    mouse(robot(), 'mousedown', 100, 100)
+    mouse(sandbox, 'mousemove', 140, 100)
+    mouse(sandbox, 'mouseup', 140, 100)
+  })
+  assert(parseFloat(robot().style.left) > start, 'The current sandbox moves the robot on drag')
+  const hive = document.querySelector('.strategy-cell-red')
+  const originalDirection = hive.textContent
+  await act(() => hive.click())
+  assert.notEqual(hive.textContent, originalDirection, 'The current sandbox toggles hive orientation')
+
   await act(() => root.unmount())
   dom.window.close()
-  console.log('Passed: robot drag, phase isolation, drawing, timeline controls, and shared team identity.')
+  console.log('Passed: robot drag, phase isolation, drawing, timeline controls, shared team identity, and current sandbox controls.')
 }
 main().catch((error) => { console.error(error); process.exitCode = 1 })

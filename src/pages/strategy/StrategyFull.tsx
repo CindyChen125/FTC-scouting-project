@@ -65,7 +65,7 @@ const rectStyle = (x: number, y: number, width: number, height: number) => ({
   left: fieldPercent(x), top: fieldPercent(y), width: fieldPercent(width), height: fieldPercent(height)
 })
 
-export default function StrategySandbox() {
+export default function StrategyFull() {
   const { t } = useLanguage()
   const { userId, profile } = useAuth()
   const [board, setBoard] = useState(createStrategyBoard)
@@ -518,12 +518,14 @@ export default function StrategySandbox() {
             </View>
             <View className='strategy-draw-tools'>
               {TOOLS.map((item) => <View key={item} className={`strategy-tool ${tool === item ? 'active' : ''}`}
-                role='button' onClick={() => { end(); setTool(item) }}><Text>{t(TOOL_LABELS[item])}</Text></View>)}
+                role='button' onClick={() => { end(); setTool(item) }}
+              ><Text>{t(TOOL_LABELS[item])}</Text></View>)}
             </View>
             <View className='strategy-color-row'>
               <Text>{t('画笔颜色 Drawing color')}</Text>
               {COLORS.map((item) => <View key={item.name} className={`strategy-color ${color === item.value ? 'active' : ''}`}
-                style={{ backgroundColor: item.value }} role='button' aria-label={t(item.name)} onClick={() => setColor(item.value)} />)}
+                style={{ backgroundColor: item.value }} role='button' aria-label={t(item.name)} onClick={() => setColor(item.value)}
+              />)}
             </View>
             <View className='strategy-toolbar'>
               <View className='strategy-toolbar-group'>
@@ -545,7 +547,8 @@ export default function StrategySandbox() {
               <View className='strategy-field' style={{
                 width: `${boardSize}px`, height: `${boardSize}px`,
                 transform: `translate(-50%, -50%) translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
-              }}>
+              }}
+              >
                 <View className='strategy-half strategy-half-red' />
                 <View className='strategy-half strategy-half-blue' />
                 {Array.from({ length: 5 }, (_, i) => (
@@ -564,7 +567,8 @@ export default function StrategySandbox() {
                   const y = center.y + (side === 'top' ? -HIVE_CELL_CENTER_OFFSET_IN : HIVE_CELL_CENTER_OFFSET_IN)
                   const up = (alliance === 'red' && side === 'bottom') || (alliance === 'blue' && side === 'top')
                   return <View key={`${alliance}-${side}`} className={`strategy-cell strategy-cell-${alliance} strategy-cell-${side} ${up ? 'strategy-cell-up' : ''}`}
-                    style={{ left: fieldPercent(center.x), top: fieldPercent(y), width: fieldPercent(HIVE_CELL_WIDTH_IN), height: fieldPercent(HIVE_CELL_DEPTH_IN) }}>
+                    style={{ left: fieldPercent(center.x), top: fieldPercent(y), width: fieldPercent(HIVE_CELL_WIDTH_IN), height: fieldPercent(HIVE_CELL_DEPTH_IN) }}
+                  >
                     <Text className='strategy-cell-label'>{up ? t('朝上 UP') : t('朝下 DOWN')}</Text>
                   </View>
                 }))}
@@ -578,16 +582,19 @@ export default function StrategySandbox() {
                     const dy = point.y - from.y
                     return <View key={`${id}-segment-${index}`} className={`strategy-route-segment strategy-route-${robot.alliance}`}
                       style={{ left: fieldPercent(from.x), top: fieldPercent(from.y), width: fieldPercent(Math.hypot(dx, dy)),
-                        transform: `rotate(${Math.atan2(dy, dx)}rad)` }} />
+                        transform: `rotate(${Math.atan2(dy, dx)}rad)` }}
+                    />
                   })
                 })}
                 <Canvas canvasId='strategy-annotations' className='strategy-annotation-canvas'
-                  width={String(boardSize)} height={String(boardSize)} style={{ width: `${boardSize}px`, height: `${boardSize}px` }} />
+                  width={String(boardSize)} height={String(boardSize)} style={{ width: `${boardSize}px`, height: `${boardSize}px` }}
+                />
                 {displayRobots.map((robot) => <View key={robot.id}
                   className={`strategy-robot strategy-robot-${robot.alliance} ${selectedId === robot.id ? 'strategy-robot-selected' : ''} ${robot.locked ? 'strategy-robot-locked' : ''} ${warningsEnabled && currentWarnings.some((warning) => warning.robots.includes(robot.id)) ? 'strategy-robot-warning' : ''}`}
                   style={{ left: fieldPercent(robot.x), top: fieldPercent(robot.y), width: fieldPercent(robot.width), height: fieldPercent(robot.length), transform: `translate(-50%, -50%) rotate(${robot.heading}deg)` }}
                   onTouchStart={(event) => begin(event, robot)} onClick={() => setSelectedId(robot.id)}
-                  {...({ onMouseDown: (event: any) => begin(event, robot) } as any)}>
+                  {...({ onMouseDown: (event: any) => begin(event, robot) } as any)}
+                >
                   <View className='strategy-robot-front' />
                   <Text className='strategy-robot-number' style={{ transform: `rotate(${-robot.heading}deg)` }}>{robot.number || robot.id.toUpperCase()}</Text>
                 </View>)}
@@ -596,7 +603,8 @@ export default function StrategySandbox() {
                   style={{ left: fieldPercent(waypoint.x), top: fieldPercent(waypoint.y) }}
                   onTouchStart={(event) => beginWaypoint(event, id, waypoint)}
                   {...({ onMouseDown: (event: any) => beginWaypoint(event, id, waypoint) } as any)}
-                  onClick={() => { setSelectedId(id); setSelectedWaypointId(waypoint.id) }}><Text>{index + 1}</Text></View>))}
+                  onClick={() => { setSelectedId(id); setSelectedWaypointId(waypoint.id) }}
+                ><Text>{index + 1}</Text></View>))}
               </View>
             </View>
             <View className='strategy-orientation'><Text>{t('左：红方 Red left')}</Text><Text>{t('上：计分侧 Scoring side · 下：观众侧 Audience side')}</Text><Text>{t('右：蓝方 Blue right')}</Text></View>
@@ -607,13 +615,15 @@ export default function StrategySandbox() {
             {selectedAnnotation && <View className='strategy-annotation-editor'>
               <Text className='strategy-panel-title'>{t('选中标注 Selected annotation')}</Text>
               <Text className='strategy-help'>{t('拖动标注移动；拖动圆形控制点修改路径。 Drag the annotation to move it; drag round handles to reshape it.')}</Text>
-              {selectedAnnotation.kind === 'text' && <View className='strategy-control'><Text>{t('标注文字 Annotation text')}</Text><Input value={selectedAnnotation.text ?? ''} maxlength={80}
-                onInput={(event) => updateAnnotation(selectedAnnotation.id, { text: event.detail.value })} /></View>}
+              {selectedAnnotation.kind === 'text' && <View className='strategy-control'><Text>{t('标注文字 Annotation text')}</Text><Input className='strategy-input' value={selectedAnnotation.text ?? ''} maxlength={80}
+                onInput={(event) => updateAnnotation(selectedAnnotation.id, { text: event.detail.value })}
+              /></View>}
               <View className='strategy-color-row'>
                 <Text>{t('标注颜色 Annotation color')}</Text>
                 {COLORS.map((item) => <View key={item.name} className={`strategy-color ${selectedAnnotation.color === item.value ? 'active' : ''}`}
                   style={{ backgroundColor: item.value }} role='button' aria-label={t(item.name)}
-                  onClick={() => updateAnnotation(selectedAnnotation.id, { color: item.value })} />)}
+                  onClick={() => updateAnnotation(selectedAnnotation.id, { color: item.value })}
+                />)}
               </View>
               <View className='strategy-action strategy-action-text strategy-delete' onClick={() => deleteAnnotation(selectedAnnotation.id)}><Text>{t('删除选中标注 Delete selected')}</Text></View>
             </View>}
@@ -621,16 +631,17 @@ export default function StrategySandbox() {
             <View className='strategy-robot-tabs'>
               {robots.map((robot) => <View key={robot.id} className={`strategy-robot-tab strategy-robot-tab-${robot.alliance} ${robot.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(robot.id)}><Text>{robot.number || robot.id.toUpperCase()}</Text></View>)}
             </View>
-            <View className='strategy-control'><Text>{t('队号 Team number')}</Text><Input value={selected.number} maxlength={6} onInput={(event) => setRobotNumber(selectedId, event.detail.value)} /></View>
+            <View className='strategy-control'><Text>{t('队号 Team number')}</Text><Input className='strategy-input' value={selected.number} maxlength={6} onInput={(event) => setRobotNumber(selectedId, event.detail.value)} /></View>
             <View className='strategy-dimensions'>
-              <View className='strategy-control'><Text>{t('宽度 Width (in)')}</Text><Input type='number' value={String(selected.width)} onInput={(event) => setDimension('width', event.detail.value)} /></View>
-              <View className='strategy-control'><Text>{t('长度 Length (in)')}</Text><Input type='number' value={String(selected.length)} onInput={(event) => setDimension('length', event.detail.value)} /></View>
+              <View className='strategy-control'><Text>{t('宽度 Width (in)')}</Text><Input className='strategy-input' type='number' value={String(selected.width)} onInput={(event) => setDimension('width', event.detail.value)} /></View>
+              <View className='strategy-control'><Text>{t('长度 Length (in)')}</Text><Input className='strategy-input' type='number' value={String(selected.length)} onInput={(event) => setDimension('length', event.detail.value)} /></View>
             </View>
             <Text className='strategy-help'>{t('默认 16 × 16 英寸为可修改的规划假设，并非统一机器人尺寸。 Default 16 × 16 in is an editable planning assumption, not a universal size.')}</Text>
-            <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input type='number' value={String(Math.round(selected.heading))} onInput={(event) => {
+            <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input className='strategy-input' type='number' value={String(Math.round(selected.heading))} onInput={(event) => {
               const next = Number(event.detail.value)
               if (Number.isFinite(next)) updateRobot(selectedId, { heading: normalizeHeading(next) })
-            }} /></View>
+            }}
+            /></View>
             <View className='strategy-turn-row'>
               <View className='strategy-action strategy-action-text' onClick={() => updateRobot(selectedId, { heading: normalizeHeading(selected.heading - 15) })}><Text>↶ 15°</Text></View>
               <View className='strategy-action strategy-action-text' onClick={() => updateRobot(selectedId, { heading: normalizeHeading(selected.heading + 15) })}><Text>15° ↷</Text></View>
@@ -646,12 +657,14 @@ export default function StrategySandbox() {
           warnings={timelineWarnings} currentWarnings={currentWarnings}
           onPlay={startPlayback} onPause={() => setPlaying(false)} onRestart={restartPlayback} onScrub={scrub}
           onSpeed={setSpeed} onToggleWarnings={() => setWarningsEnabled((value) => !value)}
-          onAdd={addSelectedWaypoint} onChange={editWaypoint} onReorder={moveWaypointOrder} onRemove={deleteWaypoint} />
+          onAdd={addSelectedWaypoint} onChange={editWaypoint} onReorder={moveWaypointOrder} onRemove={deleteWaypoint}
+        />
         <StrategyRoomPanel record={activeRecord} room={room} currentUserId={userId} />
         <StrategyScoutingPanel details={strategyDetails} robots={robots} selectedId={selectedId} />
         <StrategyScenarioPanel board={board} timeline={timeline} details={strategyDetails}
           onDetailsChange={setStrategyDetails} onTeamChange={setAllianceTeam} onReplaceScenario={replaceScenario}
-          onCurrentChange={setActiveRecord} liveRecord={activeRecord} roomPending={room.pending} />
+          onCurrentChange={setActiveRecord} liveRecord={activeRecord} roomPending={room.pending}
+        />
       </View>
     </View>
   )

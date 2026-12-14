@@ -5,16 +5,21 @@
 
 .settings-section {
   background: var(--color-card-bg);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   padding: 20px;
   margin-bottom: 20px;
-  box-shadow: 0 2px 8px var(--color-shadow);
+  box-shadow: var(--shadow-panel);
 }
+.settings-section + .settings-section { margin-top: 14px; }
 
 .settings-row {
   display: flex;
   flex-direction: column;
 }
+
+.settings-account { gap: 4PX; margin-bottom: 16PX; }
+.settings-account .settings-label { margin-bottom: 0; }
 
 .settings-label-row {
   display: flex;
@@ -25,7 +30,8 @@
 
 .settings-label {
   font-size: var(--type-body);
-  color: var(--color-label);
+  color: var(--color-text);
+  font-weight: 700;
   margin-bottom: 12px;
 }
 
@@ -33,38 +39,55 @@
   font-size: var(--type-body);
   color: var(--color-primary);
   font-weight: 600;
+  line-height: 1.5;
 }
 
-.pill-row {
+.settings-page .pill-row {
   display: flex;
   gap: 12px;
 }
 
-.pill {
+.settings-page .settings-action {
+  display: flex;
   flex: 1;
-  text-align: center;
-  padding: 16px 0;
-  border-radius: 10px;
-  background: var(--color-input-bg);
+  align-items: center;
+  justify-content: center;
+  min-height: 44PX;
+  padding: 8PX 12PX;
+  border: 1px solid transparent;
   font-size: var(--type-body);
-  color: var(--color-text-muted);
+  font-weight: 700;
+}
 
-  &.active {
-    background: var(--color-primary);
-    color: var(--color-primary-contrast);
-    font-weight: 700;
-  }
+.settings-page .settings-save {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+.settings-page .settings-save:active { background: var(--color-primary-active); }
+
+.settings-page .settings-sign-out {
+  border-color: var(--color-danger);
+  background: transparent;
+  color: var(--color-danger);
+}
+
+.settings-page .settings-theme:not(.settings-save) {
+  border-color: var(--color-control-border);
+  background: var(--color-input-bg);
+  color: var(--color-text);
 }
 
 .danger-button {
-  background: var(--color-danger);
-  color: #fff;
+  border: 1px solid var(--color-danger);
+  background: transparent;
+  color: var(--color-danger);
   text-align: center;
   padding: 18px 0;
   border-radius: var(--radius-control);
   font-size: var(--type-body);
   font-weight: 700;
 }
+.danger-button:active { background: var(--color-danger); color: var(--color-primary-contrast); }
 
 .settings-note {
   font-size: var(--type-compact);
@@ -74,27 +97,15 @@
 }
 
 .settings-input {
+  min-height: 52px;
   background: var(--color-input-bg);
   color: var(--color-text);
-  border-radius: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
   padding: 16px;
   font-size: calc(20px * var(--font-scale));
-  border: 2px solid var(--color-border);
   margin: 10px 0;
-
-  &:focus {
-    border-color: var(--color-primary);
-  }
 }
-
-.settings-section { border: 1px solid var(--color-border); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
-.settings-section + .settings-section { margin-top: 14px; }
-.settings-label { color: var(--color-text); font-weight: 700; }
-.settings-value { line-height: 1.5; }
-.settings-input { min-height: 52px; box-sizing: border-box; border-width: 1px; border-color: var(--color-border-strong); border-radius: var(--radius-control); }
-.settings-input:focus { box-shadow: 0 0 0 3px var(--color-focus); }
-.danger-button { border: 1px solid var(--color-danger); border-radius: var(--radius-control); background: transparent; color: var(--color-danger); }
-.danger-button:active { background: var(--color-danger); color: #fff; }
 
 @media (max-width: 520px) {
   .settings-section { padding: 18px 16px; }

@@ -3,7 +3,7 @@
   background: var(--color-bg);
 }
 
-.header-card {
+.entry-detail-page .header-card {
   background: var(--color-card-bg);
   border-radius: var(--radius-panel);
   padding: 20px;
@@ -50,7 +50,7 @@
   }
 }
 
-.section-card {
+.entry-detail-page .section-card {
   background: var(--color-card-bg);
   border-radius: var(--radius-panel);
   padding: 20px;
@@ -58,7 +58,7 @@
   box-shadow: 0 2px 8px var(--color-shadow);
 }
 
-.section-title {
+.entry-detail-page .section-title {
   font-size: var(--type-headline);
   font-weight: 700;
   color: var(--color-text);
@@ -100,7 +100,7 @@
   white-space: pre-wrap;
 }
 
-.empty-state {
+.entry-detail-page .empty-state {
   text-align: center;
   color: var(--color-text-faint);
   font-size: var(--type-body);

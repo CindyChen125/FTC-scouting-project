@@ -1,4 +1,4 @@
-import { MatchScoutEntry } from '../types/scouting'
+import { MatchScoutEntry, normalizeMatchId } from '../types/scouting'
 import { reportDevelopmentError } from './timeout'
 import { readScopedStorage, writeScopedStorage, scopedStorageKey, storageScopeUserId } from '../data/storageScope'
 
@@ -56,7 +56,8 @@ export function createOutbox<T>(storageKey: string, keyOf: (item: T) => string) 
 // would strand anything already queued under the old key.
 export const outboxKey = (entry: MatchScoutEntry) => {
   const target = entry.pendingSyncOperation === 'update' ? entry.editTarget : undefined
-  return `${target?.eventCode ?? entry.eventCode ?? ''}:${target?.matchId ?? entry.matchId}:${target?.teamNumber ?? entry.teamNumber}:${target?.observationKey ?? entry.observationKey ?? entry.scoutedBy ?? 'legacy'}`
+  const matchId = entry.pendingSyncOperation === 'update' ? (target?.matchId ?? entry.matchId) : normalizeMatchId(entry.matchId)
+  return `${target?.eventCode ?? entry.eventCode ?? ''}:${matchId}:${target?.teamNumber ?? entry.teamNumber}:${target?.observationKey ?? entry.observationKey ?? entry.scoutedBy ?? 'legacy'}`
 }
 
 const matchOutbox = createOutbox<MatchScoutEntry>('outbox', outboxKey)

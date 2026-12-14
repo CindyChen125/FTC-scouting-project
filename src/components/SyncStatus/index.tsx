@@ -4,10 +4,9 @@ import { useLanguage } from '../../i18n/LanguageContext'
 import type { SyncFailure } from '../../supabase/timeout'
 import './index.scss'
 
-export type SyncState = 'local' | 'queued' | 'synced' | 'error'
+export type SyncState = 'queued' | 'synced' | 'error'
 
 const LABELS: Record<SyncState, string> = {
-  local: 'sync.local',
   queued: 'sync.queued',
   synced: 'sync.synced',
   error: 'sync.error'

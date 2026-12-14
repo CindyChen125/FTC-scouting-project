@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx'
 import { translate as t, dateTime } from '../i18n'
-import { MatchScoutEntry } from '../types/scouting'
+import { displayUserName, MatchScoutEntry, normalizeMatchId } from '../types/scouting'
 import { gameForEntry } from '../games'
 import {
   PitEntry,
@@ -41,10 +41,10 @@ export function exportEntriesToExcel(
   names: Record<string, string> = {}
 ) {
   const rows = entries.map((e) => ({
-    'Match ID': e.matchId,
+    'Match ID': normalizeMatchId(e.matchId),
     'Team #': e.teamNumber,
     'Alliance': t(e.alliance === 'red' ? 'Red' : 'Blue'),
-    'Scout': (e.scoutedBy && names[e.scoutedBy]) || e.scoutName || '',
+    'Scout': displayUserName((e.scoutedBy && names[e.scoutedBy]) || e.scoutName || ''),
     'Edited By':
       e.lastEditedBy && e.lastEditedBy !== e.scoutedBy ? names[e.lastEditedBy] || '' : '',
     'Updated': dateTime(e.updatedAt),
@@ -63,7 +63,7 @@ export function exportPitToExcel(
 ) {
   const rows = entries.map((e) => ({
     'Team #': e.teamNumber,
-    'Scout': (e.scoutedBy && names[e.scoutedBy]) || e.scoutName || '',
+    'Scout': displayUserName((e.scoutedBy && names[e.scoutedBy]) || e.scoutName || ''),
     'Updated': dateTime(e.updatedAt),
     'Drivetrain': optionLabel(DRIVETRAIN_OPTIONS, e.data.drivetrain),
     'Shoots Into Hive': optionLabel(BALL_OPTIONS, e.data.hiveBalls),

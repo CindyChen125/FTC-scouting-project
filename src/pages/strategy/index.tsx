@@ -53,8 +53,7 @@ export default function StrategySandbox() {
     if (!userId) return
     try {
       const saved = restoredRobots(Taro.getStorageSync(storageKey(userId)))
-      const earlier = restoredRobots(readWorkspace(userId)?.snapshot.board.auto.robots)
-      const next = saved ?? earlier ?? initialRobots()
+      const next = saved ?? restoredRobots(readWorkspace(userId)?.snapshot.board.auto.robots) ?? initialRobots()
       robotsRef.current = next
       setRobots(next)
       const savedHives = Taro.getStorageSync(hiveStorageKey(userId))
@@ -117,20 +116,26 @@ export default function StrategySandbox() {
         <View className='strategy-main'>
           <View id='strategy-viewport' className='strategy-viewport'
             onTouchMove={move} onTouchEnd={end} onTouchCancel={end}
-            {...({ onMouseMove: move, onMouseUp: end, onMouseLeave: end } as any)}>
+            {...({ onMouseMove: move, onMouseUp: end, onMouseLeave: end } as any)}
+          >
             <View className='strategy-field' style={{
               width: `${boardSize}px`, height: `${boardSize}px`, transform: 'translate(-50%, -50%)'
-            }}>
+            }}
+            >
               <View className='strategy-half strategy-half-red' />
               <View className='strategy-half strategy-half-blue' />
               {Array.from({ length: 5 }, (_, i) => <View key={`v${i}`} className='strategy-tile-line strategy-tile-line-v'
-                style={{ left: fieldPercent((i + 1) * TILE_IN) }} />)}
+                style={{ left: fieldPercent((i + 1) * TILE_IN) }}
+              />)}
               {Array.from({ length: 5 }, (_, i) => <View key={`h${i}`} className='strategy-tile-line strategy-tile-line-h'
-                style={{ top: fieldPercent((i + 1) * TILE_IN) }} />)}
+                style={{ top: fieldPercent((i + 1) * TILE_IN) }}
+              />)}
               {LOADING_ZONES.map((zone) => <View key={zone.id} className={`strategy-zone strategy-zone-${zone.id}`}
-                style={rectStyle(zone.x, zone.y, zone.width, zone.height)} />)}
+                style={rectStyle(zone.x, zone.y, zone.width, zone.height)}
+              />)}
               {GARDENS.map((zone) => <View key={zone.id} className={`strategy-garden strategy-garden-${zone.id}`}
-                style={rectStyle(zone.x, zone.y, zone.width, zone.height)} />)}
+                style={rectStyle(zone.x, zone.y, zone.width, zone.height)}
+              />)}
               <View className='strategy-frame' style={rectStyle(FRAME.x, FRAME.y, FRAME.width, FRAME.height)}>
                 <Text className='strategy-frame-label'>{t('蜂巢支架 Hive frame')}</Text>
               </View>
@@ -147,12 +152,14 @@ export default function StrategySandbox() {
                   } } as any)}
                   className={`strategy-cell strategy-cell-${alliance} ${up ? 'strategy-cell-up' : 'strategy-cell-bottom'}`}
                   style={{ left: fieldPercent(center.x), top: fieldPercent(y),
-                    width: fieldPercent(HIVE_CELL_WIDTH_IN), height: fieldPercent(HIVE_CELL_DEPTH_IN) }}>
+                    width: fieldPercent(HIVE_CELL_WIDTH_IN), height: fieldPercent(HIVE_CELL_DEPTH_IN) }}
+                >
                   <Text className='strategy-cell-label'>{up ? t('朝上 UP') : t('朝下 DOWN')}</Text>
                 </View>
               }))}
               {FLOWERS.map((flower) => <View key={flower.id} className={`strategy-flower strategy-flower-${flower.id}`}
-                style={{ left: fieldPercent(flower.x), top: fieldPercent(flower.y) }}><View className='strategy-flower-ring' /></View>)}
+                style={{ left: fieldPercent(flower.x), top: fieldPercent(flower.y) }}
+              ><View className='strategy-flower-ring' /></View>)}
               {robots.map((robot) => <View key={robot.id} role='button'
                 aria-label={t('拖动机器人 Drag robot') + ` ${robot.number || robot.id.toUpperCase()}`}
                 className={`strategy-robot strategy-robot-${robot.alliance}`}
@@ -160,7 +167,8 @@ export default function StrategySandbox() {
                   width: fieldPercent(robot.width), height: fieldPercent(robot.length),
                   transform: 'translate(-50%, -50%)' }}
                 onTouchStart={(event) => begin(event, robot)}
-                {...({ onMouseDown: (event: any) => begin(event, robot) } as any)}>
+                {...({ onMouseDown: (event: any) => begin(event, robot) } as any)}
+              >
                 <Text className='strategy-robot-number'>
                   {robot.number || robot.id.toUpperCase()}
                 </Text>

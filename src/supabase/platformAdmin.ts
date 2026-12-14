@@ -1,5 +1,6 @@
 import { supabase } from './config'
-import { Profile, UserRole } from '../types/scouting'
+import { Profile } from '../types/scouting'
+import { profileFromRow } from './admin'
 
 export interface TeamOverview {
   id: string
@@ -29,11 +30,7 @@ export async function fetchTeamOverview(): Promise<TeamOverview[]> {
 export async function fetchTeamMembers(teamId: string): Promise<Profile[]> {
   const { data, error } = await supabase.rpc('platform_admin_team_members', { target_team_id: teamId })
   if (error) throw error
-  return (data ?? []).map((row) => ({
-    userId: row.user_id, teamId: row.team_id, username: row.username,
-    displayName: row.display_name, role: row.role as UserRole,
-    isActive: row.is_active, mustChangePassword: row.must_change_password
-  }))
+  return (data ?? []).map(profileFromRow)
 }
 
 export async function setTeamActive(teamId: string, active: boolean) {

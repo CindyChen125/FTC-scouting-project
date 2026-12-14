@@ -83,9 +83,7 @@ async function flushPitOutbox(): Promise<number> {
       if (error) throw error
       if (storageScopeUserId() !== account) break
       outbox.dequeue(entry)
-    } catch (err) {
-      // Preserve every unacknowledged profile for a later retry, including
-      // server-side failures that an owner can repair.
+    } catch {
       break
     }
   }
@@ -120,11 +118,12 @@ export function subscribePitEntries(
   onChange: (entries: PitEntry[]) => void,
   onError?: (err: Error) => void
 ) {
+  if (!userId) return () => {}
   let remote: PitEntry[] = []
   let active = true
 
   const emit = () => {
-    if (active && userId && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
+    if (active && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
   }
 
   const load = async () => {
@@ -134,7 +133,7 @@ export function subscribePitEntries(
       )
       if (!active || storageScopeUserId() !== userId) return
       if (error) throw error
-      remote = (data as Row[]).map(toEntry)
+      remote = ((data ?? []) as Row[]).map(toEntry)
       emit()
     } catch (err) {
       if (!active || storageScopeUserId() !== userId) return
@@ -143,12 +142,13 @@ export function subscribePitEntries(
     }
   }
 
-  flushPitOutbox().then((stillPending) => {
-    if (stillPending === 0) load()
-  })
-
   emit()
-  load()
+  void load()
+  if (pendingPitCount() > 0) {
+    void flushPitOutbox().then((pending) => {
+      if (active && pending === 0) return load()
+    })
+  }
 
   // Unique channel name per subscription — see subscribeScoutEntries.
   const teamId = storageScopeTeamId()
@@ -173,10 +173,8 @@ export async function fetchPitEntry(
   teamNumber: string
 ): Promise<PitEntry | null> {
   if (!userId || storageScopeUserId() !== userId) return null
-  if (userId) {
-    const local = Taro.getStorageSync(pitEntryStorageKey(userId, eventCode, teamNumber))
-    if (local) return local as PitEntry
-  }
+  const local = Taro.getStorageSync(pitEntryStorageKey(userId, eventCode, teamNumber))
+  if (local) return local as PitEntry
 
   try {
     const { data, error } = await withTimeout(
