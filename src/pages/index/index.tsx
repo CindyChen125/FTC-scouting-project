@@ -6,9 +6,9 @@ import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
 import SyncStatus from '../../components/SyncStatus'
 import { useAuth } from '../../auth/AuthContext'
-import { profileLabel, MatchScoutEntry } from '../../types/scouting'
-import { entryEventCode } from '../../data/events'
-import { readImportedEvents, refreshEventImportIfStale, syncImportedEvents } from '../../data/ftcScout'
+import { displayUserName, normalizeMatchId, profileLabel, MatchScoutEntry } from '../../types/scouting'
+import { CURRENT_EVENT_CODE, entryEventCode } from '../../data/events'
+import { findImportedEvent, readImportedEvents, refreshEventImportIfStale, syncImportedEvents } from '../../data/ftcScout'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import { pendingCount, subscribeScoutEntries } from '../../supabase/scouting'
 import './index.scss'
@@ -17,7 +17,7 @@ export default function Home() {
   useLanguage()
   const { profile, isAdmin, userId } = useAuth()
   const canManageTeam = isAdmin || profile?.role === 'team_leader'
-  const accountName = profile ? profileLabel(profile).replace(/^./u, (initial) => initial.toUpperCase()) : ''
+  const accountName = profile ? displayUserName(profileLabel(profile)) : ''
   const { activeEvent, offline: activeEventOffline } = useActiveEvent()
   const [entries, setEntries] = useState<MatchScoutEntry[]>([])
   const [importedEvents, setImportedEvents] = useState(readImportedEvents)
@@ -47,25 +47,23 @@ export default function Home() {
     () => setDataMayBePartial(true)
   ), [userId])
 
-  const linkedCode = activeEvent.ftcScoutCode
-  const season = activeEvent.season
+  const { code, name, season, ftcScoutCode } = activeEvent
   useEffect(() => {
-    if (!userId || !linkedCode) return
+    if (!userId || code === CURRENT_EVENT_CODE) return
     let active = true
-    refreshEventImportIfStale(linkedCode, season).catch(() => {}).finally(() => {
+    refreshEventImportIfStale({ code, name, season, ftcScoutCode }).catch(() => {}).finally(() => {
       if (active) setImportedEvents(readImportedEvents())
     })
     return () => { active = false }
-  }, [userId, linkedCode, season])
+  }, [userId, code, name, season, ftcScoutCode])
 
   const progress = useMemo(() => {
     const scoped = entries.filter((entry) => entryEventCode(entry) === activeEvent.code)
-    const matches = new Set(scoped.map((entry) => entry.matchId.trim()).filter(Boolean))
+    const matches = new Set(scoped.map((entry) => normalizeMatchId(entry.matchId)).filter(Boolean))
     const coveredTeams = new Set(scoped.map((entry) => entry.teamNumber.trim()).filter(Boolean))
-    const rosterCode = activeEvent.ftcScoutCode ?? activeEvent.code
-    const roster = importedEvents.find((event) => event.code === rosterCode && (!event.season || event.season === activeEvent.season))?.teams
+    const roster = findImportedEvent(activeEvent, importedEvents)?.teams
     const missing = roster?.length
-      ? [...new Set(roster.map((team) => team.trim()).filter(Boolean))].filter((team) => !coveredTeams.has(team))
+      ? roster.filter((team) => !coveredTeams.has(team)).length
       : null
     return { matches: matches.size, teams: coveredTeams.size, missing }
   }, [activeEvent, entries, importedEvents])
@@ -107,23 +105,10 @@ export default function Home() {
               <Text className='progress-label'>{t('teamsCovered')}</Text>
             </View>
             <View className='progress-metric'>
-              <Text className='progress-value'>{progress.missing === null ? '—' : progress.missing.length}</Text>
+              <Text className='progress-value'>{progress.missing ?? '—'}</Text>
               <Text className='progress-label'>{t('teamsMissingData')}</Text>
             </View>
           </View>
-
-          {progress.missing === null ? (
-            <Text className='progress-note'>{t('rosterUnavailable')}</Text>
-          ) : progress.missing.length > 0 ? (
-            <View className='missing-team-list'>
-              <Text className='missing-team-heading'>{t('needsAttention')}</Text>
-              <View className='missing-team-chips'>
-                {progress.missing.map((team) => <Text key={team} className='missing-team-chip'>{team}</Text>)}
-              </View>
-            </View>
-          ) : (
-            <Text className='progress-note progress-note--complete'>{t('allTeamsCovered')}</Text>
-          )}
 
           {queued > 0 && <SyncStatus state='queued' />}
         </View>
@@ -136,7 +121,7 @@ export default function Home() {
             <Text className='home-nav-title'>{t('赛前侦查 Pit Scouting')}</Text>
           </View>
           <View className='home-nav-item' onClick={() => goTo('/pages/data/index')}>
-            <Text className='home-nav-title'>{t('See Current Data')}</Text>
+            <Text className='home-nav-title'>{t('Event Data')}</Text>
           </View>
           {canManageTeam && (
             <View className='home-nav-item' onClick={() => goTo('/pages/admin/index')}>

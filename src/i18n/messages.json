@@ -621,10 +621,6 @@
     "en": "Submission interrupted — local copy retained",
     "zh": "提交中断；本机副本已保留"
   },
-  "已同步，但无法返回首页 Synced, but could not return home": {
-    "en": "Synced, but could not return home",
-    "zh": "已同步，但无法返回首页"
-  },
   "开始侦查 Start Scouting": {
     "en": "Start Scouting",
     "zh": "开始侦查"
@@ -1717,7 +1713,6 @@
     "en": "You already have an observation for that match and team.",
     "zh": "你已为该场次和队伍提交过侦查记录。"
   },
-  "sync.local": { "en": "Saved on this device", "zh": "已保存到本机" },
   "sync.queued": { "en": "Waiting to sync", "zh": "等待同步" },
   "sync.synced": { "en": "Synced", "zh": "已同步" },
   "sync.error": { "en": "Sync failed — changes remain on this device", "zh": "同步失败，修改仍保存在本机" },
@@ -1761,7 +1756,6 @@
   "拖动机器人移动；拖动空白处平移；滚轮或按钮缩放。 Drag a robot to move; drag empty field to pan; scroll or use buttons to zoom.": {"en": "Drag a robot to move; drag empty field to pan; scroll or use buttons to zoom.", "zh": "拖动机器人移动；拖动空白处平移；滚轮或按钮缩放。"},
   "中心 Center": {"en": "Center", "zh": "中心"},
   "上传机器人照片 Upload a robot photo": {"en": "Upload a robot photo", "zh": "上传机器人照片"},
-  "点击此处上传 Click here to upload": {"en": "Click here to upload", "zh": "点击此处上传"},
   "144 × 144 in · 6 × 6 tiles": {"en": "144 × 144 in · 6 × 6 tiles", "zh": "144 × 144 英寸 · 6 × 6 地砖"},
   "中心坐标 Center: {x}, {y} in": {"en": "Center: {x}, {y} in", "zh": "中心坐标：{x}, {y} 英寸"},
   "红方站位区 Red alliance area": {"en": "Red alliance area", "zh": "红方站位区"},
@@ -1964,6 +1958,16 @@
     "en": "Schedule",
     "zh": "赛程"
   },
+  "Event Data": {
+    "en": "Event Data",
+    "zh": "赛事数据"
+  },
+  "Viewing event": {"en": "Viewing event", "zh": "正在查看的赛事"},
+  "Qualification rank": {"en": "Qualification rank", "zh": "资格赛排名"},
+  "Win–loss–tie": {"en": "Win–loss–tie", "zh": "胜–负–平"},
+  "Breakdowns": {"en": "Breakdowns", "zh": "故障"},
+  "Avg. hive balls": {"en": "Avg. hive balls", "zh": "平均蜂巢球数"},
+  "Avg. flower balls": {"en": "Avg. flower balls", "zh": "平均花朵球数"},
   "Showing saved data.": {
     "en": "Showing saved data.",
     "zh": "正在显示已保存的数据。"

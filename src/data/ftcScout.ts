@@ -1,6 +1,7 @@
 import Taro from '@tarojs/taro'
 import { supabase } from '../supabase/config'
 import { withTimeout } from '../supabase/timeout'
+import type { EventInfo } from './events'
 import { readScopedStorage, writeScopedStorage, storageScopeUserId } from './storageScope'
 
 export const STATIONS = ['Red 1', 'Red 2', 'Blue 1', 'Blue 2'] as const
@@ -33,19 +34,27 @@ export const readImportedEvents = (): ImportedEvent[] => {
   try { return readScopedStorage<ImportedEvent[]>(key) || [] } catch { return [] }
 }
 
-const normalizeEventName = (name: string) => name.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const eventSearchName = (name: string, season: number) => name.trim().replace(new RegExp(`^${season}\\b[\\s:–-]*`), '')
+const normalizeEventName = (name: string, season: number) =>
+  eventSearchName(name, season).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 export async function findFtcScoutEvent(name: string, season = 2026): Promise<{ code: string; name: string } | null> {
-  const url = `https://api.ftcscout.org/rest/v1/events/search/${season}?searchText=${encodeURIComponent(name.trim())}&limit=25`
+  const url = `https://api.ftcscout.org/rest/v1/events/search/${season}?searchText=${encodeURIComponent(eventSearchName(name, season))}&limit=25`
   const response = await Taro.request<unknown>({ url, timeout: 10000 })
   if (response.statusCode !== 200 || !Array.isArray(response.data)) return null
   const results = response.data.filter((event) =>
     typeof event?.code === 'string' && typeof event?.name === 'string' && (!event.season || event.season === season)
   ) as Array<{ code: string; name: string; season?: number }>
-  const normalizedName = normalizeEventName(name)
-  const exact = results.find((event) => normalizeEventName(event.name) === normalizedName)
-  const match = exact ?? (results.length === 1 ? results[0] : null)
+  const normalizedName = normalizeEventName(name, season)
+  const match = results.find((event) => normalizeEventName(event.name, season) === normalizedName)
   return match ? { code: match.code.toUpperCase(), name: match.name } : null
+}
+
+export function findImportedEvent(event: EventInfo, imports: ImportedEvent[]) {
+  const code = event.ftcScoutCode ?? event.code
+  const sameSeason = imports.filter((entry) => (entry.season ?? 2026) === event.season)
+  return sameSeason.find((entry) => entry.code === code) ?? (event.ftcScoutCode ? undefined :
+    sameSeason.find((entry) => normalizeEventName(entry.name, event.season) === normalizeEventName(event.name, event.season)))
 }
 
 export async function syncImportedEvents(): Promise<ImportedEvent[]> {
@@ -69,7 +78,11 @@ export async function syncImportedEvents(): Promise<ImportedEvent[]> {
   return events
 }
 
-export async function importEvent(input: string, season = 2026): Promise<ImportedEvent> {
+export function importEvent(code: string, season = 2026) {
+  return fetchEvent(code, season, true)
+}
+
+async function fetchEvent(input: string, season: number, share = false): Promise<ImportedEvent> {
   const account = storageScopeUserId()
   if (!account) throw new Error('Sign in before importing an event.')
   const code = input.trim().toUpperCase()
@@ -131,8 +144,7 @@ export async function importEvent(input: string, season = 2026): Promise<Importe
   }
   if (storageScopeUserId() !== account) throw new Error('Account changed during event import.')
   writeScopedStorage(key, [...readImportedEvents().filter((e) => e.code !== code || (e.season ?? 2026) !== season), result])
-  // A roster-only response can fill the local view without replacing a shared schedule.
-  if (!scheduleRows) return result
+  if (!share || !scheduleRows) return result
   const row = {
     season, code, data: result, updated_at: new Date().toISOString()
   }
@@ -147,15 +159,19 @@ export async function importEvent(input: string, season = 2026): Promise<Importe
 }
 
 const refreshes = new Map<string, Promise<ImportedEvent>>()
-export function refreshEventImportIfStale(code: string, season = 2026, maxAgeMs = 12 * 60 * 60 * 1000) {
-  const normalizedCode = code.trim().toUpperCase()
-  const current = readImportedEvents().find((event) => event.code === normalizedCode && (event.season ?? 2026) === season)
+export async function refreshEventImportIfStale(event: EventInfo, maxAgeMs = 12 * 60 * 60 * 1000) {
+  const account = storageScopeUserId()
+  if (!account) return
+  const { season } = event
+  const current = findImportedEvent(event, readImportedEvents())
   if (current?.fetchedAt && Date.now() - current.fetchedAt < maxAgeMs &&
-      current.matches.every((match) => match.level !== undefined)) return Promise.resolve(current)
-  const requestKey = `${storageScopeUserId()}:${season}:${normalizedCode}`
+      current.matches.every((match) => match.level !== undefined)) return current
+  const code = event.ftcScoutCode ?? current?.code ?? (await findFtcScoutEvent(event.name, season))?.code
+  if (!code || storageScopeUserId() !== account) return
+  const requestKey = `${account}:${season}:${code}`
   const existing = refreshes.get(requestKey)
   if (existing) return existing
-  const request = importEvent(normalizedCode, season).finally(() => refreshes.delete(requestKey))
+  const request = fetchEvent(code, season).finally(() => refreshes.delete(requestKey))
   refreshes.set(requestKey, request)
   return request
 }

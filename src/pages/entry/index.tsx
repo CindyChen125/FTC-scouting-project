@@ -4,7 +4,7 @@ import Taro, { useLoad } from '@tarojs/taro'
 import { translate as t, dateTime } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
-import { MatchScoutEntry } from '../../types/scouting'
+import { displayUserName, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
 import { subscribeScoutEntry } from '../../supabase/scouting'
 import { useAuth } from '../../auth/AuthContext'
 import { useScoutNames } from '../../data/useScoutNames'
@@ -55,8 +55,8 @@ export default function EntryDetail() {
     // A locally queued correction is shown under its new numbers, but the
     // server row still has the original identity until synchronization wins.
     const target = entry.editTarget ?? {
-      eventCode, matchId, teamNumber,
-      observationKey: observationKey || entry.observationKey || entry.scoutedBy || 'legacy'
+      eventCode: entryEventCode(entry), matchId: entry.matchId, teamNumber: entry.teamNumber,
+      observationKey: entry.observationKey || entry.scoutedBy || 'legacy'
     }
     Taro.navigateTo({
       url: `/pages/scout/index?mode=edit&eventCode=${encodeURIComponent(target.eventCode)}&matchId=${encodeURIComponent(target.matchId)}&teamNumber=${encodeURIComponent(target.teamNumber)}&observationKey=${encodeURIComponent(target.observationKey)}`
@@ -86,7 +86,7 @@ export default function EntryDetail() {
       <View className='page-content'>
         <View className='header-card'>
           <View className='detail-header-row'>
-            <Text className='detail-title'>{entry.matchId} · {t('teamNumber', { number: entry.teamNumber })}</Text>
+            <Text className='detail-title'>{normalizeMatchId(entry.matchId)} · {t('teamNumber', { number: entry.teamNumber })}</Text>
             {editable && <View className='edit-btn' onClick={goEdit}>{t("Edit")}</View>}
           </View>
           <Text className={`entry-alliance ${entry.alliance}`}>{t(entry.alliance === 'red' ? 'Red' : 'Blue')}</Text>
@@ -94,12 +94,12 @@ export default function EntryDetail() {
           <DetailRow label={t("赛事 Event")} value={`${eventLabel(event)} · ${game.name}`} />
           <DetailRow
             label={t("侦查员 Scout")}
-            value={(entry.scoutedBy && names[entry.scoutedBy]) || entry.scoutName || '—'}
+            value={displayUserName((entry.scoutedBy && names[entry.scoutedBy]) || entry.scoutName || '—')}
           />
           {!!entry.lastEditedBy && entry.lastEditedBy !== entry.scoutedBy && (
             <DetailRow
               label={t("最后编辑 Edited by")}
-              value={names[entry.lastEditedBy] || '—'}
+              value={displayUserName(names[entry.lastEditedBy] || '—')}
             />
           )}
           <DetailRow label={t("更新时间 Updated")} value={dateTime(entry.updatedAt)} />

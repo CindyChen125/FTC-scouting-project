@@ -4,7 +4,8 @@ import Taro, { useLoad } from '@tarojs/taro'
 import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
-import { profileLabel } from '../../types/scouting'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { displayUserName, profileLabel } from '../../types/scouting'
 import {
   PitData,
   PitEntry,
@@ -19,7 +20,7 @@ import {
 import { submitPitEntry, fetchPitEntry } from '../../supabase/pit'
 import { useAuth } from '../../auth/AuthContext'
 import { uploadRobotPhoto, robotPhotoUrl } from '../../supabase/photos'
-import { CURRENT_SEASON, findEvent, eventLabel } from '../../data/events'
+import { CURRENT_SEASON, findEvent } from '../../data/events'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import './index.scss'
 
@@ -55,12 +56,15 @@ export default function PitScouting() {
   const explicitEvent = useRef(false)
   const eventLocked = useRef(false)
   const edited = useRef(false)
+  const submitLock = useRef(false)
   const { userId, profile } = useAuth()
   const { activeEvent, offline: activeEventOffline } = useActiveEvent()
   const scoutName = profile ? profileLabel(profile) : ''
 
   const [eventCode, setEventCode] = useState(activeEvent.code)
   const [teamNumber, setTeamNumber] = useState('')
+  const [confirmationOpen, setConfirmationOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [data, setData] = useState<PitData>(emptyPitData())
   const [photoUrls, setPhotoUrls] = useState<string[]>([])
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -162,68 +166,50 @@ export default function PitScouting() {
         : [...prev.autoActions, action]
     }))
 
-  const handleSubmit = () => {
-    const team = teamNumber.trim()
-    if (!team) {
-      Taro.showToast({ title: t("请先填写队号 Enter Team #"), icon: 'none' })
-      return
-    }
-    if (!userId) {
-      Taro.showToast({ title: t("请先登录 Sign in to submit"), icon: 'none' })
-      return
-    }
-    Taro.showModal({
-      title: t("确认提交 Confirm submit"),
-      content: t('submitPit', { team }),
-      confirmText: t("提交"),
-      cancelText: t("取消"),
-      success: async (res) => {
-        if (!res.confirm) return
-
-        const entry = currentEntry()
+  const team = teamNumber.trim()
+  const submitDisabled = !team || !userId || submitting || confirmationOpen
+  const submit = async () => {
+    if (!team || !userId || submitLock.current) return
+    submitLock.current = true
+    setConfirmationOpen(false)
+    setSubmitting(true)
+    try {
+      const entry = currentEntry()
+      try {
         Taro.setStorageSync(pitEntryStorageKey(userId, eventCode, team), entry)
-
-        const outcome = await submitPitEntry(entry)
-        if (outcome.status === 'error') {
-          Taro.showToast({
-            title: t('未能同步；数据仍在本机 Sync failed — data remains local'),
-            icon: 'none'
-          })
-          return
-        }
-
+      } catch {
         Taro.showToast({
-          title:
-            outcome.status === 'synced'
-              ? t("已提交 Submitted ✓")
-              : t("已保存，联网后自动上传 Saved — uploads when back online"),
-          icon: outcome.status === 'synced' ? 'success' : 'none'
+          title: t('无法在本机保存；表单仍保留 Could not save locally — form remains open'), icon: 'none'
         })
-
-        setTimeout(() => {
-          Taro.reLaunch({ url: '/pages/index/index' }).catch(() => {})
-        }, 1200)
+        return
       }
-    })
+      const outcome = await submitPitEntry(entry)
+      const message = {
+        synced: '已提交 Submitted ✓',
+        queued: '已保存，联网后自动上传 Saved — uploads when back online',
+        error: '未能同步；数据仍在本机 Sync failed — data remains local'
+      }[outcome.status]
+      Taro.showToast({ title: t(message), icon: outcome.status === 'synced' ? 'success' : 'none' })
+    } catch {
+      Taro.showToast({ title: t('提交中断；本机副本已保留 Submission interrupted — local copy retained'), icon: 'none' })
+    } finally {
+      submitLock.current = false
+      setSubmitting(false)
+    }
   }
 
-  const hasTeam = !!teamNumber.trim()
   return (
     <View className='scout-page'>
       <AppHeader title={t("Pit Scouting")} showBack />
 
       <View className='page-content'>
         <View className='header-card'>
-          <View className='event-context-row'>
-            <Text className='event-badge'>{t('当前赛事 Active event')}: {eventLabel(findEvent(eventCode))}</Text>
-            {activeEventOffline && <Text className='event-offline'>{t('离线缓存 Offline cache')}</Text>}
-          </View>
+          {activeEventOffline && <View className='event-context-row'><Text className='event-offline'>{t('离线缓存 Offline cache')}</Text></View>}
           <View className='field-row'>
             <Text className='field-label'>{t("队号 Team #")}</Text>
             <Input
               className='field-input'
               value={teamNumber}
-              placeholder='417'
               // @ts-expect-error h5-only DOM attribute, prevents browser autofill from injecting saved values
               autoComplete='off'
               onInput={(e) => setTeamNumber(e.detail.value)}
@@ -233,8 +219,8 @@ export default function PitScouting() {
             <Text className='field-label'>{t("侦查员 Scout")}</Text>
             <Text className='scout-identity'>
               {originalScoutName && originalScoutName !== scoutName
-                ? t('editedScout', { author: originalScoutName, editor: scoutName })
-                : scoutName || '—'}
+                ? t('editedScout', { author: displayUserName(originalScoutName), editor: displayUserName(scoutName) })
+                : displayUserName(scoutName) || '—'}
             </Text>
           </View>
         </View>
@@ -266,7 +252,6 @@ export default function PitScouting() {
             >
               <View className='photo-upload__icon-wrap'><View className='photo-upload__camera' /></View>
               <Text className='photo-upload__title'>{t('上传机器人照片 Upload a robot photo')}</Text>
-              <Text className='photo-upload__hint'>{t('点击此处上传 Click here to upload')}</Text>
             </Button>
           </View>
           {!!photoError && <Text>{t(photoError)}</Text>}
@@ -320,19 +305,23 @@ export default function PitScouting() {
         <View className='section-card'>
           <Text className='section-title'>{t("备注 Notes")}</Text>
           <View className='field-row'>
-            <Textarea
-              className='field-textarea'
-              value={data.notes}
-              placeholder={t("机构、稳定性、配合意向等 Mechanisms, reliability, alliance fit…")}
-              onInput={(e) => patch({ notes: e.detail.value })}
-            />
+            <View className='field-textarea'>
+              <Textarea className='field-textarea-input' value={data.notes} onInput={(e) => patch({ notes: e.detail.value })} />
+            </View>
           </View>
         </View>
 
-        {hasTeam && <Text className='save-hint'>{t('已自动备份 Auto-saved ✓')}</Text>}
+        {team && <Text className='save-hint'>{t('已自动备份 Auto-saved ✓')}</Text>}
 
-        <View className={`submit-btn ${hasTeam ? '' : 'disabled'}`} onClick={handleSubmit}>{t("提交 Submit")}</View>
+        <Button className={`submit-btn${submitDisabled ? ' submit-btn-disabled' : ''}`} disabled={submitDisabled}
+          loading={submitting} onClick={() => setConfirmationOpen(true)}>
+          {submitting ? t('提交中 Saving…') : t('提交 Submit')}
+        </Button>
       </View>
+      {confirmationOpen && (
+        <ConfirmDialog title={t('确认提交 Confirm submit')} description={t('submitPit', { team })}
+          cancelText={t('取消')} confirmText={t('提交')} onCancel={() => setConfirmationOpen(false)} onConfirm={submit} />
+      )}
     </View>
   )
 }

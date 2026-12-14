@@ -18,6 +18,8 @@ import {
   emptyEndgame,
   scoutEntryStorageKey,
   scoutBackupKey,
+  displayUserName,
+  normalizeMatchId,
   profileLabel,
   NOTE_OPTIONS,
   NOTE_OTHER,
@@ -33,7 +35,7 @@ import {
   type SyncFailure
 } from '../../supabase/timeout'
 import { useAuth } from '../../auth/AuthContext'
-import { CURRENT_SEASON, findEvent, eventLabel, entryEventCode } from '../../data/events'
+import { CURRENT_SEASON, findEvent, entryEventCode } from '../../data/events'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import './index.scss'
 
@@ -80,23 +82,27 @@ function YesNoField({ label, value, onChange }: { label: string, value: boolean,
   )
 }
 
-function TextField({ label, value, onChange, placeholder, numeric = false, disabled = false }: { label: string, value: string, onChange: (s: string) => void, placeholder?: string, numeric?: boolean, disabled?: boolean }) {
+function TextField({ label, value, onChange }: { label: string, value: string, onChange: (s: string) => void }) {
   useLanguage()
   return (
     <View className='field-row'>
       <Text className='field-label'>{t(label)}</Text>
       <Input
         className='field-input'
-        type={numeric ? 'number' : 'text'}
+        type='number'
         value={value}
-        placeholder={placeholder}
-        disabled={disabled}
+        aria-label={label}
         // @ts-expect-error h5-only DOM attribute, prevents browser autofill from injecting saved values
         autoComplete='off'
         onInput={(e) => onChange(e.detail.value)}
       />
     </View>
   )
+}
+
+function draftKey(userId: string, entry: BiobuzzEntry) {
+  const target = entry.editTarget ?? entry
+  return scoutBackupKey(userId, target.eventCode ?? entryEventCode(entry), target.matchId, target.teamNumber, target.observationKey)
 }
 
 // Multi-select notes for Auto/Teleop: tap any number of presets; "其他 Other"
@@ -153,6 +159,7 @@ export default function Index() {
   const [teamNumber, setTeamNumber] = useState('')
   const [editMode, setEditMode] = useState(false)
   const [editTarget, setEditTarget] = useState<ObservationIdentity | null>(null)
+  const savedEditTarget = useRef<ObservationIdentity | null>(null)
   const [alliance, setAlliance] = useState<Alliance>('red')
 
   const [auto, setAuto] = useState<AutoData>(emptyAuto())
@@ -162,10 +169,11 @@ export default function Index() {
   const [syncState, setSyncState] = useState<SyncState | null>(null)
   const [syncFailure, setSyncFailure] = useState<SyncFailure | undefined>()
 
-  const formStarted = !!matchId || !!teamNumber || !!overallNotes ||
+  const hasObservation = !!overallNotes ||
     auto.leave || auto.cellBalls > 0 || auto.park || auto.noteTags.length > 0 || !!auto.noteText ||
     teleop.cellPollen > 0 || teleop.cellNectar > 0 || teleop.noteTags.length > 0 || !!teleop.noteText ||
     endgame.flowerPollen > 0 || endgame.flowerNectar > 0
+  const formStarted = !!matchId || !!teamNumber || hasObservation
 
   useEffect(() => {
     if (formStarted) eventLocked.current = true
@@ -206,7 +214,8 @@ export default function Index() {
   const [loadError, setLoadError] = useState('')
   const targetObservationKey = editMode ? (editTarget?.observationKey ?? '') : (userId ?? '')
   const loadEventCode = editMode ? (editTarget?.eventCode ?? '') : eventCode
-  const loadMatchId = editMode ? (editTarget?.matchId ?? '') : matchId
+  const canonicalMatchId = normalizeMatchId(matchId)
+  const loadMatchId = editMode ? (editTarget?.matchId ?? '') : canonicalMatchId
   const loadTeamNumber = editMode ? (editTarget?.teamNumber ?? '') : teamNumber
   const identity = `${userId}:${loadEventCode}:${loadMatchId}:${loadTeamNumber}:${editMode ? 'edit' : 'new'}:${targetObservationKey}`
 
@@ -295,29 +304,37 @@ export default function Index() {
       Taro.getStorageSync(scoutBackupKey(userId, loadEventCode, loadMatchId, loadTeamNumber, targetObservationKey)) ||
       Taro.getStorageSync(scoutBackupKey(userId, loadEventCode, loadMatchId, loadTeamNumber))
     ) as BiobuzzEntry | undefined
-    const isMatchingDraft = backup &&
-      entryEventCode(backup) === loadEventCode && backup.matchId === loadMatchId && backup.teamNumber === loadTeamNumber &&
-      (backup.observationKey ?? backup.scoutedBy ?? userId) === targetObservationKey
-    finishLoading(isMatchingDraft ? backup : null)
+    const isMatchingDraft = (draft?: BiobuzzEntry) => draft && !draft.editTarget &&
+      entryEventCode(draft) === loadEventCode && normalizeMatchId(draft.matchId) === loadMatchId && draft.teamNumber === loadTeamNumber &&
+      (draft.observationKey ?? draft.scoutedBy ?? userId) === targetObservationKey
+    const legacyDraft = isMatchingDraft(backup) ? backup : Taro.getStorageInfoSync().keys
+      .filter((key) => key.startsWith(`backup:${userId}:${loadEventCode}:`))
+      .map((key) => Taro.getStorageSync(key) as BiobuzzEntry)
+      .filter(isMatchingDraft)
+      .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+    finishLoading(legacyDraft ?? null)
   }, [loadEventCode, loadMatchId, loadTeamNumber, userId, editMode, editTarget, identity, targetObservationKey])
 
-  const currentEntry = (): BiobuzzEntry => ({
-    observationKey: targetObservationKey || undefined,
-    eventCode,
-    matchId,
-    teamNumber,
-    alliance,
-    // Keep the author identity stable while recording the signed-in editor.
-    scoutName: editMode ? originalScoutName ?? scoutName : scoutName,
-    scoutedBy: editMode ? scoutedBy : userId,
-    lastEditedBy: editMode ? userId : null,
-    editTarget: editMode ? editTarget ?? undefined : undefined,
-    auto: { ...auto, noteTags: auto.noteTags.map(noteTagId) },
-    teleop: { ...teleop, noteTags: teleop.noteTags.map(noteTagId) },
-    endgame,
-    overallNotes,
-    updatedAt: Date.now()
-  })
+  const currentEntry = (): BiobuzzEntry => {
+    const target = savedEditTarget.current ?? editTarget
+    return {
+      observationKey: targetObservationKey || undefined,
+      eventCode,
+      matchId: target?.teamNumber === teamNumber && normalizeMatchId(target.matchId) === canonicalMatchId ? target.matchId : canonicalMatchId,
+      teamNumber,
+      alliance,
+      // Keep the author identity stable while recording the signed-in editor.
+      scoutName: editMode ? originalScoutName ?? scoutName : scoutName,
+      scoutedBy: editMode ? scoutedBy : userId,
+      lastEditedBy: editMode ? userId : null,
+      editTarget: target ?? undefined,
+      auto: { ...auto, noteTags: auto.noteTags.map(noteTagId) },
+      teleop: { ...teleop, noteTags: teleop.noteTags.map(noteTagId) },
+      endgame,
+      overallNotes,
+      updatedAt: Date.now()
+    }
+  }
 
   // Auto-save a backup on every change so nothing is lost if the app closes
   // mid-match (offline-first). Backups are never shown or uploaded — only a
@@ -325,12 +342,10 @@ export default function Index() {
   useEffect(() => {
     if (!matchId || !teamNumber || !userId || loadedIdentity !== identity) return
     try {
-      Taro.setStorageSync(
-        scoutBackupKey(userId, loadEventCode, loadMatchId, loadTeamNumber, targetObservationKey),
-        currentEntry()
-      )
+      const entry = currentEntry()
+      Taro.setStorageSync(draftKey(userId, entry), entry)
       setSyncFailure(undefined)
-      setSyncState('local')
+      setSyncState(null)
     } catch (error) {
       reportDevelopmentError('match-scout:draft-save', error)
       setSyncFailure(storageFailure(error, 'Could not save the draft on this device'))
@@ -369,12 +384,12 @@ export default function Index() {
         // Preserve the working copy before any network request. New rows also
         // get a submitted cache entry so a disconnected scout still sees it.
         const observationKey = entry.observationKey ?? userId
-        Taro.setStorageSync(scoutBackupKey(userId, loadEventCode, loadMatchId, loadTeamNumber, observationKey), entry)
+        Taro.setStorageSync(draftKey(userId, entry), entry)
         if (!editMode) {
-          Taro.setStorageSync(scoutEntryStorageKey(userId, eventCode, matchId, teamNumber, observationKey), entry)
+          Taro.setStorageSync(scoutEntryStorageKey(userId, eventCode, entry.matchId, teamNumber, observationKey), entry)
         }
         setSyncFailure(undefined)
-        setSyncState('local')
+        setSyncState(null)
       } catch (error) {
         reportDevelopmentError('match-scout:local-save', error)
         setSyncFailure(storageFailure(error, 'Could not save the submitted copy on this device'))
@@ -413,9 +428,14 @@ export default function Index() {
         Taro.showToast({ title: t('You already have an observation for that match and team.'), icon: 'none' })
         return
       }
+      const observationKey = entry.observationKey ?? userId
+      const previousTarget = entry.editTarget
+      const moved = previousTarget && (previousTarget.matchId !== entry.matchId || previousTarget.teamNumber !== teamNumber)
+      if (outcome.status === 'synced' && moved) {
+        savedEditTarget.current = { eventCode, matchId: entry.matchId, teamNumber, observationKey }
+      }
       try {
-        const observationKey = entry.observationKey ?? userId
-        const submittedKey = scoutEntryStorageKey(userId, eventCode, matchId, teamNumber, observationKey)
+        const submittedKey = scoutEntryStorageKey(userId, eventCode, entry.matchId, teamNumber, observationKey)
         const submittedCopy = { ...entry }
         if (outcome.status === 'synced') {
           delete submittedCopy.editTarget
@@ -423,10 +443,14 @@ export default function Index() {
           submittedCopy.pendingSyncOperation = editMode ? 'update' : 'upsert'
         }
         Taro.setStorageSync(submittedKey, submittedCopy)
-        if (editMode && editTarget && (editTarget.matchId !== matchId || editTarget.teamNumber !== teamNumber)) {
+        if (moved) {
+          if (outcome.status === 'synced') {
+            Taro.setStorageSync(draftKey(userId, submittedCopy), submittedCopy)
+            Taro.removeStorageSync(draftKey(userId, entry))
+          }
           for (const oldKey of [
-            scoutEntryStorageKey(userId, editTarget.eventCode, editTarget.matchId, editTarget.teamNumber, observationKey),
-            scoutEntryStorageKey(userId, editTarget.eventCode, editTarget.matchId, editTarget.teamNumber)
+            scoutEntryStorageKey(userId, previousTarget.eventCode, previousTarget.matchId, previousTarget.teamNumber, observationKey),
+            scoutEntryStorageKey(userId, previousTarget.eventCode, previousTarget.matchId, previousTarget.teamNumber)
           ]) {
             if (oldKey === submittedKey) continue
             const oldCopy = Taro.getStorageSync(oldKey) as BiobuzzEntry | undefined
@@ -455,19 +479,6 @@ export default function Index() {
             : t("已保存，联网后自动上传 Saved — uploads when back online"),
         icon: outcome.status === 'synced' ? 'success' : 'none'
       })
-
-      // Navigation happens after the write and has its own error boundary. A
-      // browser routing failure cannot downgrade a confirmed server sync.
-      await new Promise((resolve) => setTimeout(resolve, 1200))
-      try {
-        await Taro.reLaunch({ url: '/pages/index/index' })
-      } catch (error) {
-        reportDevelopmentError('match-scout:navigation', error)
-        Taro.showToast({
-          title: t('已同步，但无法返回首页 Synced, but could not return home'),
-          icon: 'none'
-        })
-      }
     } finally {
       submitLock.current = false
       setSubmitting(false)
@@ -492,6 +503,25 @@ export default function Index() {
   const patchEndgame = (patch: Partial<EndgameData>) => setEndgame((prev) => ({ ...prev, ...patch }))
 
   const submitDisabled = submitting || confirmationOpen || !matchId || !teamNumber || loadedIdentity !== identity || !!loadError
+  const nextDisabled = submitting || confirmationOpen || (!!matchId && hasObservation && (!teamNumber || loadedIdentity !== identity || syncFailure?.kind === 'storage'))
+  const advanceMatch = () => {
+    if (nextDisabled) return
+    const number = Number(canonicalMatchId.slice(1))
+    if (matchId) {
+      setTeamNumber('')
+      setAlliance('red')
+      setScoutedBy(null)
+      setOriginalScoutName(null)
+      setAuto(emptyAuto())
+      setTeleop(emptyTeleop())
+      setEndgame(emptyEndgame())
+      setOverallNotes('')
+      setSyncState(null)
+      setSyncFailure(undefined)
+    }
+    setMatchId(`Q${Number.isSafeInteger(number) ? number + 1 : 1}`)
+    void Taro.pageScrollTo({ scrollTop: 0, duration: 160 })
+  }
 
   return (
     <View className='scout-page'>
@@ -500,10 +530,9 @@ export default function Index() {
       <View className='page-content'>
       <View className='header-card'>
         {!!loadError && <Text className='sync-error'>{t(loadError)}</Text>}
-        <View className='event-context-row'>
-          <Text className='event-badge'>{t('当前赛事 Active event')}: {eventLabel(findEvent(eventCode))}</Text>
-          {activeEventOffline && <Text className='event-offline'>{t('离线缓存 Offline cache')}</Text>}
-        </View>
+        {activeEventOffline && (
+          <View className='event-context-row'><Text className='event-offline'>{t('离线缓存 Offline cache')}</Text></View>
+        )}
         <View className='two-col'>
           <TextField
             label={t("比赛场次 Match #")}
@@ -512,15 +541,11 @@ export default function Index() {
               const number = value.replace(/\D/g, '')
               setMatchId(number ? `Q${number}` : '')
             }}
-            placeholder='12'
-            numeric
           />
           <TextField
             label={t("队号 Team #")}
             value={teamNumber}
             onChange={(value) => setTeamNumber(value.replace(/\D/g, ''))}
-            placeholder='417'
-            numeric
           />
         </View>
         <View className='field-row'>
@@ -534,8 +559,8 @@ export default function Index() {
           <Text className='field-label'>{t("侦查员 Scout")}</Text>
           <Text className='scout-identity'>
             {originalScoutName && originalScoutName !== scoutName
-              ? t('editedScout', { author: originalScoutName, editor: scoutName })
-              : scoutName || '—'}
+              ? t('editedScout', { author: displayUserName(originalScoutName), editor: displayUserName(scoutName) })
+              : displayUserName(scoutName) || '—'}
           </Text>
         </View>
       </View>
@@ -584,21 +609,24 @@ export default function Index() {
         <SyncStatus state={syncState} failure={syncFailure} onRetry={syncState === 'error' && syncFailure?.kind !== 'missing' && pendingCount() > 0 ? retrySync : undefined} />
       )}
 
-      <Button
-        className={`submit-btn${submitDisabled ? ' submit-btn-disabled' : ''}`}
-        type='default'
-        hoverClass='submit-btn-pressed'
-        disabled={submitDisabled}
-        loading={submitting}
-        onClick={handleSubmit}
-      >
-        {submitting ? t('提交中 Saving…') : t('提交 Submit')}
-      </Button>
+      <View className='scout-actions'>
+        <Button
+          className={`submit-btn${submitDisabled ? ' submit-btn-disabled' : ''}`}
+          type='default'
+          hoverClass='submit-btn-pressed'
+          disabled={submitDisabled}
+          loading={submitting}
+          onClick={handleSubmit}
+        >
+          {submitting ? t('提交中 Saving…') : t('提交 Submit')}
+        </Button>
+        {!editMode && <Button className='next-match-btn' disabled={nextDisabled} onClick={advanceMatch}>{t('下一场 Next match')}</Button>}
+      </View>
       </View>
       {confirmationOpen && (
         <ConfirmDialog
           title={t('确认提交 Confirm submit')}
-          description={t('submitMatch', { match: matchId, team: teamNumber })}
+          description={t('submitMatch', { match: canonicalMatchId, team: teamNumber })}
           cancelText={t('取消')}
           confirmText={t('提交')}
           onCancel={() => settleSubmitConfirmation(false)}

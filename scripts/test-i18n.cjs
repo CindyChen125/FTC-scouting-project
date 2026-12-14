@@ -23,9 +23,11 @@ let fetchScoutEntryCalls = 0
 let fetchScoutEntryArgs
 let fetchScoutEntryResult = null
 let showModalCalls = 0
-let reLaunchError
+let reLaunchCalls = 0
 let submitOutcome = { status: 'synced' }
 let submitScoutEntryCalls = 0
+let submitPitEntryCalls = 0
+let fetchTeamMembersCalls = 0
 let submittedEntry
 let submittedOperation
 let lastNavigateUrl
@@ -37,11 +39,10 @@ const taro = {
   removeStorageSync: (key) => storage.delete(key),
   setNavigationBarTitle: async () => {},
   navigateTo: async ({ url }) => { lastNavigateUrl = url },
+  pageScrollTo: async () => {},
   showToast: async (options) => { toastCalls.push(options) },
   showModal: async () => { showModalCalls += 1; throw new Error('Taro.showModal should not be used') },
-  reLaunch: async () => {
-    if (reLaunchError) throw reLaunchError
-  },
+  reLaunch: async () => { reLaunchCalls += 1 },
   useLoad: (fn) => React.useEffect(() => { fn(route) }, [])
 }
 const components = Object.fromEntries(['View', 'Text', 'Button', 'Input', 'Textarea', 'Image', 'Picker'].map((name) => [name,
@@ -75,7 +76,8 @@ const mocks = {
     offline: false,
     refresh: async () => {}
   }) },
-  'ftcScout': { readImportedEvents: () => [], syncImportedEvents: async () => [], STATIONS: ['Red 1', 'Red 2', 'Blue 1', 'Blue 2'] },
+  'ftcScout': { readImportedEvents: () => [], findImportedEvent: () => undefined, syncImportedEvents: async () => [],
+    STATIONS: ['Red 1', 'Red 2', 'Blue 1', 'Blue 2'] },
   'scouting': {
     fetchScoutEntry: async (...args) => { fetchScoutEntryCalls += 1; fetchScoutEntryArgs = args; return fetchScoutEntryResult },
     submitScoutEntry: async (entry, operation) => { submitScoutEntryCalls += 1; submittedEntry = entry; submittedOperation = operation; return submitOutcome },
@@ -84,14 +86,15 @@ const mocks = {
     flushOutbox: async () => 0,
     pendingCount: () => 0
   },
-  'pit': { fetchPitEntry: async () => null, subscribePitEntries: (_, done) => { done(pits); return () => {} } },
+  'pit': { fetchPitEntry: async () => null, subscribePitEntries: (_, done) => { done(pits); return () => {} },
+    submitPitEntry: async () => { submitPitEntryCalls += 1; return { status: 'synced' } } },
   'admin': { fetchProfiles: async () => [user], fetchScoutCounts: async () => ({ [user.userId]: { matches: 2, pits: 1 } }),
     completeTemporaryPassword: async () => ({ ok: true }) },
   'platformAdmin': {
     fetchTeamOverview: async () => [{ id: 'team-19682', teamNumber: '19682', name: 'Imagineers',
       isActive: true, leaderUserId: user.userId, leaderUsername: user.username,
       leaderDisplayName: user.displayName, leaderIsActive: true, memberCount: 1, activeMemberCount: 1 }],
-    fetchTeamMembers: async () => [user]
+    fetchTeamMembers: async () => { fetchTeamMembersCalls += 1; return [user] }
   },
   'photos': { robotPhotoUrl: async () => '' },
   'xlsx': { utils: {
@@ -275,6 +278,7 @@ async function main() {
       draft = JSON.stringify(storage.get(draftKey))
       assert.equal(storage.get(draftKey).auto.cellBalls, 1)
       assert.deepEqual(storage.get(draftKey).auto.noteTags, ['disconnected'])
+      assert(!mountPoint.querySelector('.sync-status'), 'Drafts are backed up without showing a banner')
 
       const teamInput = [...mountPoint.querySelectorAll('input')].find((input) => input.value === '417')
       const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
@@ -318,29 +322,24 @@ async function main() {
       assert.equal(mountPoint.querySelector('[role="dialog"]'), null, 'Escape closes confirmation')
       assert.equal(submitScoutEntryCalls, 0, 'Escape does not upload an entry')
 
-      // Confirm proceeds exactly once even if the control receives two rapid
-      // activation events, then preserves Synced across navigation failure.
-      reLaunchError = new Error('History API unavailable')
+      // Confirm proceeds exactly once and leaves the filled form open.
       submitOutcome = { status: 'synced' }
       toastCalls = []
-      const developmentErrors = []
-      const workingConsoleError = console.error
-      console.error = (...args) => developmentErrors.push(args)
+      const reLaunchCallsBeforeSubmit = reLaunchCalls
       await flush(() => mountPoint.querySelector('.submit-btn').click())
       const confirmButton = mountPoint.querySelector('.confirm-dialog-confirm')
       await flush(() => { confirmButton.click(); confirmButton.click() })
       assert.equal(submitScoutEntryCalls, 1, 'Confirm starts the existing submission flow exactly once')
       assert(mountPoint.querySelector('.sync-status--synced'), 'Confirmed submission is immediately shown as synced')
       await flush(() => new Promise((resolve) => setTimeout(resolve, 1250)))
-      console.error = workingConsoleError
-      assert(mountPoint.querySelector('.sync-status--synced'), 'Navigation failure cannot downgrade confirmed sync')
-      assert(toastCalls.some(({ title }) => title.includes('could not return home')), 'Navigation error is explained precisely')
-      assert(!toastCalls.some(({ title }) => title.includes('Could not complete the action')), 'Generic hidden-error popup is not used')
-      assert(developmentErrors.some(([scope]) => scope === '[match-scout:navigation]'), 'Development log identifies the failing phase')
+      assert.equal(reLaunchCalls, reLaunchCallsBeforeSubmit, 'Submitting stays on the current scouting screen')
+      assert.equal(teamInput.value, '417', 'The form retains its values after submission')
+      assert(toastCalls.some(({ title }) => title.includes('Submitted')), 'Submitting shows success feedback')
 
       // A synchronous local-storage failure happens before Supabase. Keep the
       // form visible, expose the diagnostic, and do not pretend it was queued.
       const workingSetStorage = taro.setStorageSync
+      const workingConsoleError = console.error
       const localSaveErrors = []
       console.error = (...args) => localSaveErrors.push(args)
       taro.setStorageSync = () => { throw new Error('Quota exceeded') }
@@ -355,13 +354,20 @@ async function main() {
       assert(!mountPoint.querySelector('.sync-status--error').textContent.includes('Quota exceeded'), 'Raw storage diagnostic stays out of the interface')
       assert(toastCalls.some(({ title }) => title.includes('form remains open')), 'Storage failure explains that form data remains')
       assert(localSaveErrors.some(([scope]) => scope === '[match-scout:local-save]'), 'Development log identifies local storage failure')
-      reLaunchError = undefined
     }
     assert(mountPoint.querySelector('.app-header-language-btn'), `Language switch is available on ${page}`)
     assert.equal(document.documentElement.lang, 'en')
     if (page === 'scout' || page === 'pit') {
       assert([...mountPoint.querySelectorAll('input')].some((input) => input.value === '417'), 'Bilingual rendering retains team number')
       assert(mountPoint.querySelector('.scout-identity').textContent.includes('Red'), 'Scout names remain unchanged')
+    }
+    if (page === 'pit') {
+      const reLaunchCallsBeforeSubmit = reLaunchCalls
+      await flush(() => mountPoint.querySelector('.submit-btn').click())
+      await flush(() => mountPoint.querySelector('.confirm-dialog-confirm').click())
+      assert.equal(submitPitEntryCalls, 1, 'Pit submission works with the English confirmation dialog')
+      await flush(() => new Promise((resolve) => setTimeout(resolve, 1250)))
+      assert.equal(reLaunchCalls, reLaunchCallsBeforeSubmit, 'Pit submission leaves the form open too')
     }
     if (draft) {
       const withoutTimestamp = (value) => {
@@ -373,7 +379,15 @@ async function main() {
     }
     if (page === 'data') {
       await flush(() => Array.from(mountPoint.querySelectorAll('.tab-item')).find((tab) => tab.textContent === 'Rankings').click())
-      assert(mountPoint.textContent.includes('reported breakdowns'))
+      assert([...mountPoint.querySelectorAll('.team-fact-label')].some((label) => label.textContent === 'Breakdowns'))
+      const search = mountPoint.querySelector('.search-input')
+      const secondTeam = mountPoint.querySelectorAll('.team-card')[1]
+      const teamNumber = secondTeam.querySelector('.team-title').textContent.match(/\d+/)[0]
+      await flush(() => {
+        Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(search, teamNumber)
+        search.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+      })
+      assert.equal(mountPoint.querySelector('.team-composite-rank').textContent, '#2', 'Filtering preserves the team’s rank')
       await flush(() => Array.from(mountPoint.querySelectorAll('.tab-item')).find((tab) => tab.textContent === 'Pit').click())
       assert(mountPoint.textContent.includes(rawNote), 'Pit notes remain untouched')
     }
@@ -383,6 +397,29 @@ async function main() {
       assert(lastNavigateUrl.includes('observationKey=test-user'), 'Entry details passes the selected observation identity')
     }
   }
+  const paddedDraft = { ...entry, matchId: 'Q012', overallNotes: 'Padded match draft' }
+  storage.set(scoutBackupKey(user.userId, entry.eventCode, 'Q012', '420', user.userId), { ...paddedDraft, teamNumber: '420' })
+  route = { eventCode: entry.eventCode, matchId: 'Q12', teamNumber: '420' }
+  await mount(require('../src/pages/scout/index').default)
+  assert([...mountPoint.querySelectorAll('textarea')].some((input) => input.value === paddedDraft.overallNotes), 'A draft saved under a padded match is restored')
+  const submitsBeforeAdvancing = submitScoutEntryCalls
+  await flush(() => mountPoint.querySelector('.next-match-btn').click())
+  assert.deepEqual([...mountPoint.querySelectorAll('.field-input')].map((input) => input.value), ['13', ''], 'Next Match fills in the next number and clears the team')
+  assert([...mountPoint.querySelectorAll('textarea')].every((input) => input.value === ''), 'Next Match clears the previous form')
+  assert.equal(submitScoutEntryCalls, submitsBeforeAdvancing, 'Next Match does not submit the draft')
+  assert.equal(storage.get(scoutBackupKey(user.userId, entry.eventCode, 'Q12', '420', user.userId)).overallNotes, paddedDraft.overallNotes)
+
+  entries = [{ ...entry, matchId: 'Q1' }, { ...entry, matchId: 'Q01', teamNumber: '418' }, { ...entry, matchId: 'Q10' }]
+  await mount(require('../src/pages/data/index').default)
+  await flush(() => [...mountPoint.querySelectorAll('.browser-control')].find((button) => button.textContent === 'By match').click())
+  assert.equal(mountPoint.querySelectorAll('.browser-group').length, 2, 'Q1 and Q01 share a group without merging Q10')
+  const matchSearch = mountPoint.querySelector('.search-input')
+  await flush(() => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(matchSearch, 'Q01')
+    matchSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  assert.equal(mountPoint.querySelectorAll('.browser-group').length, 1, 'Padded IDs share a match group')
+  assert(mountPoint.querySelector('.browser-group').textContent.startsWith('Q1'))
   // Editing a selected row carries its complete identity through navigation,
   // loads that exact observation, and submits an update that preserves author.
   fetchScoutEntryResult = {
@@ -431,6 +468,10 @@ async function main() {
   assert.equal(submittedEntry.lastEditedBy, 'test-user', 'Edit records the current editor')
   assert.equal(storage.has(`scout:${user.userId}:${entry.eventCode}:Q12:417:${user.userId}`), false, 'The old local cache key is removed after a correction')
   assert(storage.has(`scout:${user.userId}:${entry.eventCode}:Q13:418:${user.userId}`), 'The corrected observation uses its new local cache key')
+  await flush(() => mountPoint.querySelector('.submit-btn').click())
+  await flush(() => mountPoint.querySelector('.confirm-dialog-confirm').click())
+  assert.deepEqual(submittedEntry.editTarget, { eventCode: entry.eventCode, matchId: 'Q13', teamNumber: '418', observationKey: 'test-user' },
+    'Saving again from the open form targets the corrected observation')
 
   // A pending correction appears under its new numbers in the list. Its Edit
   // link and a direct link must still target the original database row.
@@ -477,8 +518,10 @@ async function main() {
   await mount(PlatformAdmin)
   assert(mountPoint.textContent.includes('Imagineers'), 'Owner sees the registered team directory')
   assert(mountPoint.textContent.includes('Create a team'), 'Owner can open team creation')
+  const memberRequestsBeforeSelection = fetchTeamMembersCalls
   await flush(() => mountPoint.querySelector('.platform-team').click())
   assert(mountPoint.textContent.includes('@Scout'), 'Owner can view the selected team members')
+  assert.equal(fetchTeamMembersCalls - memberRequestsBeforeSelection, 1, 'Team selection loads its member list once')
   user.role = 'scout'
   await mount(PlatformAdmin)
   assert(mountPoint.textContent.includes('Platform Admin only'), 'Scouts cannot view the platform directory')

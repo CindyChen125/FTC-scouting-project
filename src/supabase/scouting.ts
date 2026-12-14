@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 import { supabase } from './config'
-import { MatchScoutEntry, scoutEntryStorageKey, scoutBackupKey, scoutEntryKeyPrefix } from '../types/scouting'
+import { MatchScoutEntry, normalizeMatchId, scoutEntryStorageKey, scoutBackupKey, scoutEntryKeyPrefix } from '../types/scouting'
 import { entryEventCode } from '../data/events'
 import { withTimeout, classifySyncFailure, reportDevelopmentError, storageFailure, SyncFailure } from './timeout'
 import { enqueue, dequeue, outboxKey, pendingEntries, pendingCount } from './outbox'
@@ -80,8 +80,22 @@ function originalQueuedTarget(entry: MatchScoutEntry, queued: MatchScoutEntry[])
 
 let channelSeq = 0
 
+const existingQualificationId = async (row: Row) => {
+  if (!/^Q\d+$/.test(row.match_id)) return undefined
+  const { data, error } = await withTimeout(supabase.from(TABLE).select('match_id')
+    .eq('event_code', row.event_code)
+    .eq('team_number', row.team_number)
+    .eq('observation_key', row.observation_key)
+    .order('updated_at', { ascending: false }))
+  if (error) throw error
+  return data?.find((saved) => normalizeMatchId(saved.match_id) === row.match_id)?.match_id
+}
+
 const push = async (entry: MatchScoutEntry) => {
   const row = toRow(entry)
+  row.match_id = normalizeMatchId(row.match_id)
+  // Reuse the historical row's key when this scout already used a padded match number.
+  row.match_id = await existingQualificationId(row) ?? row.match_id
   const result = await withTimeout(
     supabase.from(TABLE).upsert(row, { onConflict: 'team_id,event_code,match_id,team_number,observation_key' })
   )
@@ -109,6 +123,14 @@ const updateExisting = async (entry: MatchScoutEntry) => {
   const target = entry.editTarget ?? {
     eventCode: row.event_code, matchId: row.match_id,
     teamNumber: row.team_number, observationKey: row.observation_key
+  }
+  if (normalizeMatchId(row.match_id) === normalizeMatchId(target.matchId) && row.team_number === target.teamNumber) {
+    row.match_id = target.matchId
+  } else {
+    row.match_id = normalizeMatchId(row.match_id)
+    if (await existingQualificationId(row)) {
+      throw Object.assign(new Error('An observation already exists for that match and team'), { code: '23505' })
+    }
   }
   const { data, error } = await withTimeout(
     supabase.from(TABLE)
@@ -221,9 +243,19 @@ export async function submitScoutEntry(entry: MatchScoutEntry, operation: Submit
 }
 
 // Retries everything queued. Returns how many are still pending afterwards.
-export async function flushOutbox(): Promise<FlushOutcome> {
+const outboxFlushes = new Map<string, Promise<FlushOutcome>>()
+
+export function flushOutbox(): Promise<FlushOutcome> {
   const account = storageScopeUserId()
-  if (!account) return { pending: 0 }
+  if (!account) return Promise.resolve({ pending: 0 })
+  const current = outboxFlushes.get(account)
+  if (current) return current
+  const pending = flushAccountOutbox(account).finally(() => outboxFlushes.delete(account))
+  outboxFlushes.set(account, pending)
+  return pending
+}
+
+async function flushAccountOutbox(account: string): Promise<FlushOutcome> {
   let failure: SyncFailure | undefined
   const queued = pendingEntries()
   const latestByTarget = new Map<string, MatchScoutEntry>()
@@ -279,6 +311,12 @@ function localEntries(userId: string | null): MatchScoutEntry[] {
 function mergeEntries(remote: MatchScoutEntry[], userId: string | null): MatchScoutEntry[] {
   const byKey = new Map<string, MatchScoutEntry>()
   const keyOf = (entry: MatchScoutEntry) => identityKey({ ...entry, eventCode: entryEventCode(entry) })
+  const matchKeyOf = (entry: MatchScoutEntry) => keyOf({ ...entry, matchId: normalizeMatchId(entry.matchId) })
+  const remoteTimes = new Map<string, number>()
+  for (const entry of remote) {
+    const key = matchKeyOf(entry)
+    remoteTimes.set(key, Math.max(entry.updatedAt, remoteTimes.get(key) ?? 0))
+  }
   const queued = pendingEntries().filter((entry) => Boolean(userId) &&
     (entry.scoutedBy === userId || entry.lastEditedBy === userId))
   const latestByTarget = new Map<string, MatchScoutEntry>()
@@ -296,7 +334,7 @@ function mergeEntries(remote: MatchScoutEntry[], userId: string | null): MatchSc
   }
   for (const entry of latestByTarget.values()) pendingMoves.delete(keyOf(entry))
   for (const entry of localEntries(userId)) {
-    if (pendingMoves.has(keyOf(entry))) continue
+    if (pendingMoves.has(keyOf(entry)) || (remoteTimes.get(matchKeyOf(entry)) ?? 0) >= entry.updatedAt) continue
     byKey.set(keyOf(entry), entry)
   }
   for (const entry of remote) {
@@ -390,14 +428,12 @@ export function subscribeScoutEntry(
 ) {
   return subscribeScoutEntries(
     userId,
-    (entries) =>
-      onChange(
-        entries.find(
-          (e) =>
-            entryEventCode(e) === eventCode && e.matchId === matchId && e.teamNumber === teamNumber &&
-            (!observationKey || (e.observationKey ?? e.scoutedBy ?? 'legacy') === observationKey)
-        ) ?? null
-      ),
+    (entries) => {
+      const matching = entries.filter((entry) => entryEventCode(entry) === eventCode && entry.teamNumber === teamNumber &&
+        (!observationKey || (entry.observationKey ?? entry.scoutedBy ?? 'legacy') === observationKey))
+      onChange(matching.find((entry) => entry.matchId === matchId) ??
+        matching.find((entry) => normalizeMatchId(entry.matchId) === normalizeMatchId(matchId)) ?? null)
+    },
     onError
   )
 }

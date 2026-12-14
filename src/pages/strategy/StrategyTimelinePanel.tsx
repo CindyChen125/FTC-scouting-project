@@ -72,10 +72,10 @@ export default function StrategyTimelinePanel(props: Props) {
     >
       <Text className='strategy-waypoint-label'>#{index + 1} · ({point.x.toFixed(1)}, {point.y.toFixed(1)}) {t('英寸 in')}</Text>
       <View className='strategy-waypoint-edit'>
-        <View className='strategy-control'><Text>{t('到达时间 Arrival (s)')}</Text><Input type='number' value={String(Number(point.at.toFixed(1)))}
+        <View className='strategy-control'><Text>{t('到达时间 Arrival (s)')}</Text><Input className='strategy-input' type='number' value={String(Number(point.at.toFixed(1)))}
           onInput={(event) => { const raw = event.detail.value.trim(); const value = Number(raw); if (raw && Number.isFinite(value)) props.onChange(selected.id, point.id, { at: value }) }}
         /></View>
-        <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input type='number' value={String(Math.round(point.heading))}
+        <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input className='strategy-input' type='number' value={String(Math.round(point.heading))}
           onInput={(event) => { const raw = event.detail.value.trim(); const value = Number(raw); if (raw && Number.isFinite(value)) props.onChange(selected.id, point.id, { heading: value }) }}
         /></View>
       </View>

@@ -25,6 +25,19 @@ let shared
 let uploaded
 const storage = new Map()
 const request = async ({ url }) => {
+  const search = new URL(url)
+  if (search.pathname.endsWith('/search/2026')) {
+    assert.equal(search.searchParams.get('searchText'), 'China Hangzhou #2 Qualifier')
+    return { statusCode: 200, data: [
+      { code: 'CNHAQ1', name: 'China Hangzhou #1 Qualifier', season: 2026 },
+      { code: 'CNHAQ2', name: 'China Hangzhou #2 Qualifier', season: 2026 }
+    ] }
+  }
+  if (search.pathname.includes('/CNHAQ2')) {
+    if (url.endsWith('/matches')) return { statusCode: 200, data: matches }
+    if (url.endsWith('/teams')) return { statusCode: 200, data: [{ teamNumber: 789 }] }
+    return { statusCode: 200, data: { name: 'China Hangzhou #2 Qualifier' } }
+  }
   assert.match(url, /^https:\/\/api\.ftcscout\.org\/rest\/v1\/events\/2026\/TESTEVENT/)
   if (url.endsWith('/matches')) return { statusCode: failedSchedule ? 503 : 200, data: matches }
   if (url.endsWith('/teams')) return { statusCode: 200, data: [{ teamNumber: 789 }] }
@@ -44,7 +57,7 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText, filename)
 }
 
-const { importEvent, syncImportedEvents } = require('../src/data/ftcScout')
+const { findImportedEvent, importEvent, readImportedEvents, refreshEventImportIfStale, syncImportedEvents } = require('../src/data/ftcScout')
 const { setStorageScope } = require('../src/data/storageScope')
 const { officialOpr } = require('../src/utils/officialOpr')
 
@@ -71,6 +84,13 @@ async function main() {
   assert.deepEqual(partial.matches, event.matches, 'An unavailable schedule endpoint preserves cached matches')
   assert.equal(partial.fetchedAt, event.fetchedAt)
   assert.equal(uploaded, event, 'A roster-only response does not replace the shared schedule')
-  console.log('Passed: FTCScout roster, match order/status, playoffs, and cached schedule fallback.')
+
+  const managedEvent = { code: '2026-CHINA-HANGZHOU-2-QUALIFIER', name: '2026 China Hangzhou #2 Qualifier', season: 2026 }
+  const discovered = await refreshEventImportIfStale(managedEvent)
+  assert.equal(discovered.code, 'CNHAQ2', 'Find the exact event even when the local title starts with the season')
+  assert.deepEqual(discovered.matches, event.matches)
+  assert.equal(findImportedEvent(managedEvent, readImportedEvents()).code, 'CNHAQ2', 'Restore the schedule for the local event from cache')
+  assert.equal(uploaded, event, 'Browsing a discovered schedule does not write to shared storage')
+  console.log('Passed: FTCScout event discovery, roster, match order/status, playoffs, and cached schedule fallback.')
 }
 main().catch((error) => { console.error(error); process.exitCode = 1 })

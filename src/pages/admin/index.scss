@@ -5,18 +5,20 @@
 
 .admin-page .section-card {
   background: var(--color-card-bg);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   padding: 20px;
   margin-bottom: 16px;
-  box-shadow: 0 2px 8px var(--color-shadow);
+  box-shadow: var(--shadow-panel);
 }
 
 .admin-page .section-title {
   display: block;
   font-size: var(--type-headline);
-  font-weight: 700;
+  font-weight: 760;
   color: var(--color-text);
   margin-bottom: 16px;
+  letter-spacing: -.012em;
 }
 
 .admin-page .field-row {
@@ -32,19 +34,17 @@
 }
 
 .admin-page .field-input {
+  min-height: 52px;
   background: var(--color-input-bg);
   color: var(--color-text);
-  border-radius: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
   padding: 16px;
   font-size: var(--type-field);
-  border: 2px solid var(--color-border);
-
-  &:focus {
-    border-color: var(--color-primary);
-  }
 }
 
 .admin-btn {
+  min-height: 54px;
   padding: 18px 0;
   border-radius: var(--radius-control);
   text-align: center;
@@ -52,10 +52,7 @@
   color: var(--color-primary-contrast);
   font-size: calc(20px * var(--font-scale));
   font-weight: 700;
-
-  &.busy {
-    opacity: 0.6;
-  }
+  box-shadow: 0 5px 14px var(--color-primary-shadow);
 }
 
 .admin-hint {
@@ -68,7 +65,7 @@
 }
 
 .member-row {
-  padding: 16px 0;
+  padding: 20px 0;
   border-bottom: 1px solid var(--color-border);
 
   &:last-child {
@@ -93,13 +90,15 @@
 .member-badge {
   font-size: var(--type-compact);
   padding: 4px 12px;
+  border: 1px solid var(--color-border);
   border-radius: 999px;
-  background: var(--color-input-bg);
+  background: var(--color-surface-subtle);
   color: var(--color-text-muted);
 
   &.admin {
-    background: var(--color-primary);
-    color: var(--color-primary-contrast);
+    border-color: var(--color-primary);
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
     font-weight: bold;
   }
 }
@@ -119,6 +118,7 @@
 
 .admin-page .chip {
   padding: 10px 16px;
+  border: 1px solid var(--color-control-border);
   border-radius: 999px;
   background: var(--color-input-bg);
   font-size: var(--type-compact);
@@ -148,25 +148,18 @@
 .member-protection { display: block; margin-top: 12px; padding: 9px 11px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: var(--type-compact); line-height: 1.4; overflow-wrap: anywhere; }
 
 .admin-page .chip.primary {
+  border-color: var(--color-primary);
   background: var(--color-primary);
   color: var(--color-primary-contrast);
   font-weight: bold;
 }
 
-.admin-page .section-card { border: 1px solid var(--color-border); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); }
-.admin-page .section-title { font-weight: 760; letter-spacing: -.012em; }
-.admin-page .field-input { min-height: 52px; box-sizing: border-box; border-width: 1px; border-color: var(--color-border-strong); border-radius: var(--radius-control); }
-.admin-page .field-input:focus { box-shadow: 0 0 0 3px var(--color-focus); }
-.admin-btn { min-height: 54px; border-radius: var(--radius-control); box-shadow: 0 5px 14px var(--color-primary-shadow); }
-.member-row { padding-block: 20px; }
-.member-badge { border: 1px solid var(--color-border); background: var(--color-surface-subtle); }
-.member-badge.admin { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); }
 .member-badge.team_leader { border-color: var(--color-primary); color: var(--color-primary); font-weight: 700; }
-.one-time-password { border-color: var(--color-success) !important; }
+.admin-page .one-time-password { border-color: var(--color-success); }
 .temporary-password-value { display: block; width: fit-content; max-width: 100%; padding: 12px 16px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-surface-subtle); color: var(--color-text); font-size: var(--type-title); font-weight: 750; letter-spacing: .08em; overflow-wrap: anywhere; }
 .one-time-password .chip { display: inline-flex; margin-top: 16px; }
-.member-actions .chip { min-height: 40px; box-sizing: border-box; border: 1px solid var(--color-border); background: var(--color-surface-subtle); }
-.member-actions .chip.primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-primary-contrast); }
+.member-actions .chip { min-height: 40px; }
+.member-actions .chip:not(.primary, :active) { background: var(--color-surface-subtle); }
 
 .section-heading-inline { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .section-heading-inline .section-title { margin-bottom: 0; }

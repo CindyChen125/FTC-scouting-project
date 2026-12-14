@@ -12,20 +12,20 @@
   --color-primary-active: #194fae;
   --color-primary-contrast: #ffffff;
   --color-primary-soft: #e9f1ff;
+  --color-tinted-hover: #d9e8fc;
   --color-primary-shadow: rgba(35, 99, 209, .22);
-  --color-navy: #10243e;
-  --color-cyan: #59d2e6;
-  --color-accent: #168fb1;
-  --color-accent-soft: rgba(22, 143, 177, .26);
   --color-danger: #b53d4c;
+  --color-danger-hover: #fce9ec;
   --color-warning: #986816;
   --color-success: #26734d;
-  --color-info: #356a9e;
   --color-alliance-red: #a93d49;
   --color-alliance-blue: #245fbd;
+  --color-alliance-red-hover: #8d313c;
+  --color-alliance-blue-hover: #1b4da0;
   --color-disabled-bg: #e8edf3;
   --color-border: #d8e0ea;
   --color-border-strong: #bdc9d8;
+  --color-control-border: var(--color-border);
   --color-focus: rgba(35, 99, 209, .16);
   --color-shadow: rgba(24, 43, 69, .1);
   --radius-panel: 14px;
@@ -46,7 +46,7 @@
 :root.theme-dark, .theme-dark {
   color-scheme: dark;
   --color-bg: #09121e;
-  --color-card-bg: #111d2c;
+  --color-card-bg: #162232;
   --color-surface-subtle: #172638;
   --color-input-bg: #132235;
   --color-text: #eef5fd;
@@ -57,20 +57,20 @@
   --color-primary-active: #83abff;
   --color-primary-contrast: #07111f;
   --color-primary-soft: #1a3356;
+  --color-tinted-hover: #284772;
   --color-primary-shadow: rgba(71, 130, 245, .22);
-  --color-navy: #0b1828;
-  --color-cyan: #63d7e9;
-  --color-accent: #4ec3d8;
-  --color-accent-soft: rgba(78, 195, 216, .2);
   --color-danger: #ff8b98;
+  --color-danger-hover: #462733;
   --color-warning: #e9bd67;
   --color-success: #73d0a1;
-  --color-info: #8dbce8;
   --color-alliance-red: #ae414d;
   --color-alliance-blue: #2d64be;
+  --color-alliance-red-hover: #95323e;
+  --color-alliance-blue-hover: #204e9a;
   --color-disabled-bg: #182536;
-  --color-border: #293b50;
-  --color-border-strong: #3b5068;
+  --color-border: #394e65;
+  --color-border-strong: #4b637e;
+  --color-control-border: var(--color-border-strong);
   --color-focus: rgba(107, 156, 255, .22);
   --color-shadow: rgba(0, 0, 0, .38);
   --shadow-panel: 0 7px 22px rgba(0, 0, 0, .22);
@@ -117,7 +117,62 @@ button:active { transform: translateY(1px); }
 button[disabled] { opacity: .58; }
 
 input, textarea, button, [role='button'] { outline: none; }
-input:focus-visible, textarea:focus-visible, button:focus-visible, [role='button']:focus-visible { box-shadow: 0 0 0 3px var(--color-focus); }
+:is(button, taro-button-core, select, [role='button']):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+:root :is(.field-input, .field-textarea, .login-input, .search-input, .settings-input, .strategy-input):focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+// Taro renders its web confirmation dialogs with inline light-mode colors.
+:root.theme-dark .taro-modal__content {
+  background: var(--color-card-bg) !important;
+  border-radius: var(--radius-panel) !important;
+  border: 1PX solid var(--color-border);
+}
+:root.theme-dark .taro-modal__title,
+:root.theme-dark .taro-model__cancel { color: var(--color-text) !important; }
+:root.theme-dark .taro-modal__text { color: var(--color-text-muted) !important; }
+:root.theme-dark .taro-modal__foot { border-top: 1PX solid var(--color-border); }
+:root.theme-dark .taro-model__cancel { border-right: 1PX solid var(--color-border); }
+
+@media (hover: hover) and (pointer: fine) {
+  :where(.counter-btn, .next-match-btn, .chip.active, .mode-item.active, .strategy-tool.active, .strategy-action.active, .platform-team.selected) {
+    --control-hover: var(--color-tinted-hover);
+  }
+
+  :where(.mission-action, .login-btn, .admin-btn, .submit-btn, .settings-save, .confirm-dialog-confirm,
+         .edit-btn, .chip.primary, .pill.active, .tab-item.active, .browser-control.selected) {
+    --control-hover: var(--color-primary-active);
+  }
+
+  :where(.settings-sign-out, .danger-button, .chip.danger, .photo-remove, .strategy-delete, .strategy-warning-item) {
+    --control-hover: var(--color-danger-hover);
+  }
+
+  .alliance-option.red.selected { --control-hover: var(--color-alliance-red-hover); }
+  .alliance-option.blue.selected { --control-hover: var(--color-alliance-blue-hover); }
+
+  :root :is(button, taro-button-core, select, [role='button'], .app-header-back, .home-nav-item,
+      .event-selector-header, .event-selector-option, .entry-card, .export-btn, .mode-item,
+      .weights-reset, .counter-btn, .chip, .pill, .admin-btn, .submit-btn, .danger-button, .edit-btn,
+      .sync-status-retry, .taro-model__btn, .strategy-action, .strategy-phase-tab, .strategy-robot-tab,
+      .strategy-waypoint-row, .strategy-warning-item, .data-page .page-content .browser-control
+  ):hover:not(:where(:active, :disabled, [disabled]:not([disabled='false']), [aria-disabled='true'],
+                       .disabled, .busy, .submit-btn-disabled, .strategy-cell, .strategy-robot, .strategy-color)) {
+    background-color: var(--control-hover, var(--color-primary-soft));
+    cursor: pointer;
+  }
+
+  :is(taro-input-core, .field-textarea, .strategy-input
+  ):hover:not(:focus-within, :disabled, [disabled]:not([disabled='false'])) {
+    border-color: var(--color-primary);
+  }
+
+  .range-slider:hover .range-slider-thumb { background-color: var(--color-primary-active); }
+  .strategy-color:hover { border-color: var(--color-tinted-hover); }
+  :is(.strategy-cell, .strategy-robot, .strategy-waypoint):hover { border-color: var(--color-text); }
+}
 
 .tab-item, .weight-label, .field-label { min-width: 0; overflow-wrap: anywhere; }
 

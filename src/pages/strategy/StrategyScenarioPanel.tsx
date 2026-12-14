@@ -380,15 +380,15 @@ export default function StrategyScenarioPanel({ board, timeline, details,
         <View className='strategy-action strategy-action-text' onClick={() => resolvePending(false)}><Text>{t('采用团队版本 Use team version')}</Text></View>
       </View>
     </View>}
-    <View className='strategy-control'><Text>{t('策略名称 Strategy name')}</Text><Input value={details.name} maxlength={100} onInput={(event) => setDetails((old) => ({ ...old, name: event.detail.value }))} /></View>
+    <View className='strategy-control'><Text>{t('策略名称 Strategy name')}</Text><Input className='strategy-input' value={details.name} maxlength={100} onInput={(event) => setDetails((old) => ({ ...old, name: event.detail.value }))} /></View>
     <View className='strategy-scenario-meta'>
-      <View className='strategy-control'><Text>{t('赛事代码 Event code')}</Text><Input value={details.eventCode} maxlength={100} onInput={(event) => setDetails((old) => ({ ...old, eventCode: event.detail.value }))} /></View>
-      <View className='strategy-control'><Text>{t('场次 Match number')}</Text><Input value={details.matchNumber} maxlength={40} onInput={(event) => setDetails((old) => ({ ...old, matchNumber: event.detail.value }))} /></View>
+      <View className='strategy-control'><Text>{t('赛事代码 Event code')}</Text><Input className='strategy-input' value={details.eventCode} maxlength={100} onInput={(event) => setDetails((old) => ({ ...old, eventCode: event.detail.value }))} /></View>
+      <View className='strategy-control'><Text>{t('场次 Match number')}</Text><Input className='strategy-input' value={details.matchNumber} maxlength={40} onInput={(event) => setDetails((old) => ({ ...old, matchNumber: event.detail.value }))} /></View>
     </View>
     <Text className='strategy-help'>{t('红方队号 Red alliance teams')}</Text>
-    <View className='strategy-scenario-meta'>{([0, 1] as const).map((index) => <Input key={`red-${index}`} type='number' value={details.redTeams[index]} maxlength={6} onInput={(event) => onTeamChange('redTeams', index, event.detail.value)} />)}</View>
+    <View className='strategy-scenario-meta'>{([0, 1] as const).map((index) => <Input className='strategy-input' key={`red-${index}`} type='number' value={details.redTeams[index]} maxlength={6} onInput={(event) => onTeamChange('redTeams', index, event.detail.value)} />)}</View>
     <Text className='strategy-help'>{t('蓝方队号 Blue alliance teams')}</Text>
-    <View className='strategy-scenario-meta'>{([0, 1] as const).map((index) => <Input key={`blue-${index}`} type='number' value={details.blueTeams[index]} maxlength={6} onInput={(event) => onTeamChange('blueTeams', index, event.detail.value)} />)}</View>
+    <View className='strategy-scenario-meta'>{([0, 1] as const).map((index) => <Input className='strategy-input' key={`blue-${index}`} type='number' value={details.blueTeams[index]} maxlength={6} onInput={(event) => onTeamChange('blueTeams', index, event.detail.value)} />)}</View>
     <View className='strategy-scenario-actions'>
       <View className='strategy-action strategy-action-text' onClick={newStrategy}><Text>{t('新建 New')}</Text></View>
       {canEdit && <View className='strategy-action strategy-action-text' onClick={save}><Text>{t('保存 Save')}</Text></View>}
@@ -402,7 +402,7 @@ export default function StrategyScenarioPanel({ board, timeline, details,
     {!scenarios.length && <Text className='strategy-help'>{t('还没有已保存的场景 No saved scenarios yet')}</Text>}
     {scenarios.map((record) => <View key={record.id} className={`strategy-scenario-row ${current?.id === record.id ? 'active' : ''}`}>
       {renameId === record.id ? <View className='strategy-scenario-rename'>
-        <Input value={renameValue} maxlength={100} onInput={(event) => setRenameValue(event.detail.value)} />
+        <Input className='strategy-input' value={renameValue} maxlength={100} onInput={(event) => setRenameValue(event.detail.value)} />
         <View className='strategy-action strategy-action-text' onClick={() => rename(record)}><Text>{t('保存 Save')}</Text></View>
         <View className='strategy-action strategy-action-text' onClick={() => setRenameId(null)}><Text>{t('取消 Cancel')}</Text></View>
       </View> : <>

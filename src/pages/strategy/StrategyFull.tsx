@@ -615,7 +615,7 @@ export default function StrategyFull() {
             {selectedAnnotation && <View className='strategy-annotation-editor'>
               <Text className='strategy-panel-title'>{t('选中标注 Selected annotation')}</Text>
               <Text className='strategy-help'>{t('拖动标注移动；拖动圆形控制点修改路径。 Drag the annotation to move it; drag round handles to reshape it.')}</Text>
-              {selectedAnnotation.kind === 'text' && <View className='strategy-control'><Text>{t('标注文字 Annotation text')}</Text><Input value={selectedAnnotation.text ?? ''} maxlength={80}
+              {selectedAnnotation.kind === 'text' && <View className='strategy-control'><Text>{t('标注文字 Annotation text')}</Text><Input className='strategy-input' value={selectedAnnotation.text ?? ''} maxlength={80}
                 onInput={(event) => updateAnnotation(selectedAnnotation.id, { text: event.detail.value })}
               /></View>}
               <View className='strategy-color-row'>
@@ -631,13 +631,13 @@ export default function StrategyFull() {
             <View className='strategy-robot-tabs'>
               {robots.map((robot) => <View key={robot.id} className={`strategy-robot-tab strategy-robot-tab-${robot.alliance} ${robot.id === selectedId ? 'active' : ''}`} onClick={() => setSelectedId(robot.id)}><Text>{robot.number || robot.id.toUpperCase()}</Text></View>)}
             </View>
-            <View className='strategy-control'><Text>{t('队号 Team number')}</Text><Input value={selected.number} maxlength={6} onInput={(event) => setRobotNumber(selectedId, event.detail.value)} /></View>
+            <View className='strategy-control'><Text>{t('队号 Team number')}</Text><Input className='strategy-input' value={selected.number} maxlength={6} onInput={(event) => setRobotNumber(selectedId, event.detail.value)} /></View>
             <View className='strategy-dimensions'>
-              <View className='strategy-control'><Text>{t('宽度 Width (in)')}</Text><Input type='number' value={String(selected.width)} onInput={(event) => setDimension('width', event.detail.value)} /></View>
-              <View className='strategy-control'><Text>{t('长度 Length (in)')}</Text><Input type='number' value={String(selected.length)} onInput={(event) => setDimension('length', event.detail.value)} /></View>
+              <View className='strategy-control'><Text>{t('宽度 Width (in)')}</Text><Input className='strategy-input' type='number' value={String(selected.width)} onInput={(event) => setDimension('width', event.detail.value)} /></View>
+              <View className='strategy-control'><Text>{t('长度 Length (in)')}</Text><Input className='strategy-input' type='number' value={String(selected.length)} onInput={(event) => setDimension('length', event.detail.value)} /></View>
             </View>
             <Text className='strategy-help'>{t('默认 16 × 16 英寸为可修改的规划假设，并非统一机器人尺寸。 Default 16 × 16 in is an editable planning assumption, not a universal size.')}</Text>
-            <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input type='number' value={String(Math.round(selected.heading))} onInput={(event) => {
+            <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input className='strategy-input' type='number' value={String(Math.round(selected.heading))} onInput={(event) => {
               const next = Number(event.detail.value)
               if (Number.isFinite(next)) updateRobot(selectedId, { heading: normalizeHeading(next) })
             }}

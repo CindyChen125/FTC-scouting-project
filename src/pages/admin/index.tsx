@@ -5,7 +5,7 @@ import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
 import { useAuth } from '../../auth/AuthContext'
-import { Profile, profileLabel } from '../../types/scouting'
+import { displayUserName, Profile, profileLabel } from '../../types/scouting'
 import { CURRENT_SEASON } from '../../data/events'
 import { useActiveEvent } from '../../data/ActiveEventContext'
 import { createCompetitionEvent, activateCompetitionEvent } from '../../supabase/events'
@@ -183,7 +183,7 @@ export default function Admin() {
   const confirmDelete = (member: Profile) => {
     Taro.showModal({
       title: t("删除账号 Delete account"),
-      content: t('deleteAccount', { name: profileLabel(member) }),
+      content: t('deleteAccount', { name: displayUserName(profileLabel(member)) }),
       confirmText: t("删除"),
       cancelText: t("取消"),
       confirmColor: '#e05252',
@@ -199,7 +199,7 @@ export default function Admin() {
 
       <View className='page-content'>
         {oneTimePassword && <View className='section-card one-time-password'>
-          <Text className='section-title'>{t('Temporary password for')} @{oneTimePassword.username}</Text>
+          <Text className='section-title'>{t('Temporary password for')} @{displayUserName(oneTimePassword.username)}</Text>
           <Text className='temporary-password-value'>{oneTimePassword.password}</Text>
           <Text className='admin-hint'>{t('Share this privately with the scout. It is shown only here; ask them to change it in Settings.')}</Text>
           <View className='chip primary' onClick={() => setOneTimePassword(null)}>{t('Done — hide password')}</View>
@@ -298,7 +298,7 @@ export default function Admin() {
             <View className='member-row' key={member.userId}>
               <View className='member-head'>
                 <Text className='member-name'>
-                  {profileLabel(member)}
+                  {displayUserName(profileLabel(member))}
                   {member.userId === userId ? t("（你 you）") : ''}
                 </Text>
                 <Text className={`member-badge ${member.role}`}>
@@ -306,7 +306,7 @@ export default function Admin() {
                 </Text>
               </View>
               <Text className='member-meta'>
-                @{member.username} · {member.isActive ? t('Active account') : t('Deactivated account')}
+                @{displayUserName(member.username)} · {member.isActive ? t('Active account') : t('Deactivated account')}
                 {member.mustChangePassword ? ` · ${t('Password change required')}` : ''}
                 {' · '}{counts[member.userId]?.matches ?? 0}{t('场 matches')}
                 {' · '}{counts[member.userId]?.pits ?? 0}{t('pit reports')}
@@ -341,7 +341,7 @@ export default function Admin() {
               ) : (
                 <View className='member-actions'>
                   <View className='chip' onClick={() => openEditor(member)}>{t("重命名 Rename")}</View>
-                  <View className='chip' onClick={busy ? undefined : () => resetPassword(member)}>{t("重置密码 Password")}</View>
+                  <View className='chip' aria-disabled={busy} onClick={busy ? undefined : () => resetPassword(member)}>{t("重置密码 Password")}</View>
                   <View
                     className='chip'
                     onClick={() =>

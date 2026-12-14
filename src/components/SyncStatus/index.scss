@@ -29,7 +29,6 @@
 .sync-status-label, .sync-status-detail { display: block; overflow-wrap: anywhere; }
 .sync-status-detail { margin-top: 3px; font-size: var(--type-compact); line-height: 1.35; opacity: .86; }
 
-.sync-status--local { color: var(--color-info); }
 .sync-status--queued { color: var(--color-warning); }
 .sync-status--synced { color: var(--color-success); }
 .sync-status--error { color: var(--color-danger); }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text, Input } from '@tarojs/components'
+import { View, Text, Input, Button } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
@@ -7,13 +7,15 @@ import AppHeader from '../../components/AppHeader'
 import RangeSlider from '../../components/RangeSlider'
 import { FONT_SCALE_MAX, FONT_SCALE_MIN, FONT_SCALE_STEP, useTheme } from '../../theme/ThemeContext'
 import { useAuth } from '../../auth/AuthContext'
-import { profileLabel } from '../../types/scouting'
+import { displayUserName, profileLabel } from '../../types/scouting'
 import './index.scss'
 
 export default function Settings() {
   useLanguage()
   const { theme, setTheme, fontScalePercent, setFontScalePercent } = useTheme()
   const { profile, isAdmin, signOut, changePassword } = useAuth()
+  const accountName = profile ? displayUserName(profileLabel(profile)) : '—'
+  const username = displayUserName(profile?.username ?? '')
 
   // Taro's H5 showModal has no `editable` support, so anything needing typed
   // input has to be an inline field rather than a prompt dialog.
@@ -72,10 +74,10 @@ export default function Settings() {
 
       <View className='page-content'>
         <View className='settings-section'>
-          <View className='settings-row'>
+          <View className='settings-row settings-account'>
             <Text className='settings-label'>{t("账号 Account")}</Text>
             <Text className='settings-value'>
-              {profile ? `${profileLabel(profile)} (${profile.username})` : '—'}
+              {accountName}{username && username !== accountName ? ` (${username})` : ''}
               {isAdmin
                 ? t(' · 所有者 Owner')
                 : profile?.role === 'team_leader'
@@ -107,8 +109,8 @@ export default function Settings() {
                 onConfirm={submitPassword}
               />
               <View className='pill-row'>
-                <View className='pill' onClick={submitPassword}>{t("保存 Save password")}</View>
-                <View className='pill' onClick={confirmSignOut}>{t("退出登录 Sign out")}</View>
+                <Button className='settings-action settings-save' onClick={submitPassword}>{t('保存 Save password')}</Button>
+                <Button className='settings-action settings-sign-out' onClick={confirmSignOut}>{t('退出登录 Sign out')}</Button>
               </View>
           </View>
         </View>
@@ -117,8 +119,10 @@ export default function Settings() {
           <View className='settings-row'>
             <Text className='settings-label'>{t("Appearance")}</Text>
             <View className='pill-row'>
-              <View className={`pill ${theme === 'light' ? 'active' : ''}`} onClick={() => setTheme('light')}>{t("Light")}</View>
-              <View className={`pill ${theme === 'dark' ? 'active' : ''}`} onClick={() => setTheme('dark')}>{t("Dark")}</View>
+              {(['light', 'dark'] as const).map((mode) => (
+                <Button key={mode} className={`settings-action settings-theme${theme === mode ? ' settings-save' : ''}`}
+                  aria-pressed={theme === mode} onClick={() => setTheme(mode)}>{t(mode === 'light' ? 'Light' : 'Dark')}</Button>
+              ))}
             </View>
           </View>
         </View>

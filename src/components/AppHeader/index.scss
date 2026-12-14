@@ -14,29 +14,23 @@
 
 .app-header-side { width: 170px; flex-shrink: 0; display: flex; align-items: center; }
 .app-header-side-right { justify-content: flex-end; }
-.app-header-back { display: flex; min-height: 44PX; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-subtle); touch-action: manipulation; }
-.app-header-back:active, .app-header-icon-btn:active { background: var(--color-primary-soft); }
+.app-header-back { display: flex; min-height: 44PX; align-items: center; gap: 9px; padding: 8px 12px; border: 1px solid var(--color-control-border); border-radius: var(--radius-control); background: var(--color-surface-subtle); touch-action: manipulation; }
+.app-header-back:active { background: var(--color-primary-soft); }
 .app-header-back-arrow { width: 9px; height: 9px; border-left: 1px solid var(--color-primary); border-bottom: 1px solid var(--color-primary); transform: rotate(45deg); }
 .app-header-back-label { color: var(--color-primary); font-size: max(14PX, calc(19px * var(--font-scale))); font-weight: 700; text-align: center; white-space: normal; }
 .app-header-title { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--color-text); font-size: max(16PX, calc(25px * var(--font-scale))); font-weight: 760; letter-spacing: -.012em; text-align: center; }
-.app-header-icon-btn { display: flex; min-width: 66px; min-height: 44PX; align-items: center; justify-content: center; padding: 6px 10px; border-radius: var(--radius-control); }
-.app-header-icon { color: var(--color-text); font-size: calc(24px * var(--font-scale)); line-height: 1; }
-.app-header-language-btn { display: flex; min-width: 48px; min-height: 44PX; align-items: center; justify-content: center; margin-left: 4px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-surface-subtle); color: var(--color-primary); font-size: max(14PX, calc(16px * var(--font-scale))); font-weight: 750; touch-action: manipulation; }
+.app-header-language-btn { display: flex; min-width: 48px; min-height: 44PX; align-items: center; justify-content: center; padding: 6px 8px; border: 1px solid var(--color-control-border); border-radius: var(--radius-control); background: var(--color-surface-subtle); color: var(--color-primary); font-size: max(14PX, calc(16px * var(--font-scale))); font-weight: 750; touch-action: manipulation; }
 .app-header-language-btn:active { background: var(--color-primary-soft); }
 
 @media (max-width: 560px) {
   .app-header { padding-inline: max(8PX, env(safe-area-inset-left, 0px)) max(8PX, env(safe-area-inset-right, 0px)); }
   .app-header-side { width: 112px; }
-  .app-header-side-right { width: auto; }
   .app-header-back { padding-inline: 9px; }
-  .app-header-icon-btn { min-width: 44PX; padding-inline: 4px; }
   .app-header-language-btn { min-width: 44PX; padding-inline: 5px; }
 }
 
 @media (max-width: 380px) {
   .app-header-side { width: 88px; }
-  .app-header-side-right { width: auto; }
   .app-header-back { gap: 5px; padding-inline: 7px; }
-  .app-header-icon-btn { min-width: 44PX; padding-inline: 3px; }
   .app-header-language-btn { min-width: 44PX; padding-inline: 4px; }
 }

@@ -45,6 +45,11 @@ export interface Profile {
 export const profileLabel = (p: Pick<Profile, 'displayName' | 'username'>) =>
   p.displayName || p.username
 
+export const displayUserName = (name: string) => name.replace(/^./u, (initial) => initial.toUpperCase())
+
+export const normalizeMatchId = (matchId: string) =>
+  matchId.trim().replace(/^q0*(\d+)$/i, 'Q$1')
+
 export interface ObservationIdentity {
   eventCode: string
   matchId: string

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { dateTime, translate as t } from '../../i18n'
-import { MatchScoutEntry } from '../../types/scouting'
+import { displayUserName, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
 import { entryEventCode } from '../../data/events'
 import { exportEntriesToExcel } from '../../utils/exportEntries'
 
@@ -10,7 +10,7 @@ type BrowseBy = 'team' | 'match'
 const pageSize = 16
 const opposite = { team: 'match', match: 'team' } as const
 const entryKey = (entry: MatchScoutEntry, group: BrowseBy) =>
-  group === 'team' ? entry.teamNumber : entry.matchId
+  group === 'team' ? entry.teamNumber : normalizeMatchId(entry.matchId)
 const label = (group: BrowseBy, key: string) => group === 'team' ? t('teamNumber', { number: key }) : key
 
 export default function ScoutingBrowser({ entries, eventName, names }: {
@@ -24,10 +24,12 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
   const [limit, setLimit] = useState(pageSize)
   const groups = useMemo(() => {
     const results = new Map<string, MatchScoutEntry[]>()
-    const q = query.trim().toLowerCase()
+    const q = (by === 'match' ? normalizeMatchId(query).replace(/^0+(?=\d)/, '') : query.trim()).toLowerCase()
+    const exactMatch = by === 'match' && /^q\d+$/.test(q)
     for (const entry of entries) {
       const key = entryKey(entry, by)
-      if (!key.toLowerCase().includes(q)) continue
+      const searchable = key.toLowerCase()
+      if (exactMatch ? searchable !== q : !searchable.includes(q)) continue
       const group = results.get(key)
       if (group) group.push(entry)
       else results.set(key, [entry])
@@ -72,35 +74,42 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
                 onClick={() => setExpanded(expanded === key ? '' : key)}
               >
                 <Text>{label(by, key)}</Text>
-                <Text className='browser-detail'>{t('observationCount', { count: group.length })}{expanded === key ? ' ▴' : ' ▾'}</Text>
+                <View className='browser-disclosure-label'>
+                  <Text className='browser-detail'>{t('observationCount', { count: group.length })}</Text>
+                  <Text className={`browser-disclosure-arrow${expanded === key ? ' disclosure-arrow-open' : ''}`} aria-hidden>▾</Text>
+                </View>
               </Button>
-              {expanded === key && [...group].sort((a, b) =>
-                entryKey(a, opposite[by]).localeCompare(entryKey(b, opposite[by]), undefined, { numeric: true })
-                  || b.updatedAt - a.updatedAt
-              ).map((entry) => {
-                const observationKey = entry.observationKey ?? entry.scoutedBy ?? 'legacy'
-                const detailLabel = label(opposite[by], entryKey(entry, opposite[by]))
-                const url = '/pages/entry/index?' + [
-                  ['eventCode', entryEventCode(entry)], ['matchId', entry.matchId],
-                  ['teamNumber', entry.teamNumber], ['observationKey', observationKey]
-                ].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')
-                return (
-                  <Button className='browser-row browser-observation'
-                    key={url} onClick={() => Taro.navigateTo({ url })}
-                  >
-                    <View>
-                      <Text className='browser-observation-title'>{detailLabel}</Text>
-                      <Text className='browser-detail'>
-                        {(entry.scoutedBy && names[entry.scoutedBy]) || entry.scoutName || '—'} / {dateTime(entry.updatedAt)}
-                      </Text>
-                    </View>
-                    <View className='browser-observation-status'>
-                      <Text>{t(entry.alliance === 'red' ? 'Red' : 'Blue')}</Text>
-                      {entry.pendingSyncOperation && <Text className='entry-sync-pending'>{t('sync.queued')}</Text>}
-                    </View>
-                  </Button>
-                )
-              })}
+              <View className={`disclosure-panel${expanded === key ? ' disclosure-open' : ''}`} aria-hidden={expanded !== key}>
+                <View className='browser-observations'>
+                  {[...group].sort((a, b) =>
+                  entryKey(a, opposite[by]).localeCompare(entryKey(b, opposite[by]), undefined, { numeric: true })
+                    || b.updatedAt - a.updatedAt
+                ).map((entry) => {
+                  const observationKey = entry.observationKey ?? entry.scoutedBy ?? 'legacy'
+                  const detailLabel = label(opposite[by], entryKey(entry, opposite[by]))
+                  const url = '/pages/entry/index?' + [
+                    ['eventCode', entryEventCode(entry)], ['matchId', entry.matchId],
+                    ['teamNumber', entry.teamNumber], ['observationKey', observationKey]
+                  ].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')
+                  return (
+                    <Button className='browser-row browser-observation'
+                      key={url} onClick={() => Taro.navigateTo({ url })}
+                    >
+                      <View>
+                        <Text className='browser-observation-title'>{detailLabel}</Text>
+                        <Text className='browser-detail'>
+                          {displayUserName((entry.scoutedBy && names[entry.scoutedBy]) || entry.scoutName || '—')} / {dateTime(entry.updatedAt)}
+                        </Text>
+                      </View>
+                      <View className='browser-observation-status'>
+                        <Text>{t(entry.alliance === 'red' ? 'Red' : 'Blue')}</Text>
+                        {entry.pendingSyncOperation && <Text className='entry-sync-pending'>{t('sync.queued')}</Text>}
+                      </View>
+                    </Button>
+                  )
+                })}
+                </View>
+              </View>
             </View>
           ))}
         </View>

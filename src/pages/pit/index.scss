@@ -75,6 +75,7 @@
   white-space: normal;
   line-height: 1.4;
   color: var(--color-primary);
+  opacity: 1;
   background: var(--color-surface-subtle);
   border: 2px dashed var(--color-border-strong);
   border-radius: 14px;
@@ -82,7 +83,7 @@
   overflow: hidden;
 
   &::after { border: 0; }
-  &[disabled] { opacity: 1; color: var(--color-primary) !important; }
+  &[disabled]:not([disabled='false']) { opacity: .58; }
 
   &__icon-wrap {
     width: 100%;
@@ -100,16 +101,7 @@
     background: url('../../static/brand/camera-outline.svg') center / contain no-repeat;
   }
 
-  &__preview {
-    width: 100%;
-    height: 100%;
-    position: absolute;
-    inset: 0;
-  }
-
-  &__title, &__hint { position: relative; z-index: 1; color: var(--color-text-muted) !important; background: var(--color-panel); }
   &__title { font-size: calc(17px * var(--font-scale)); font-weight: 700; }
-  &__hint { font-size: calc(13px * var(--font-scale)); }
 }
 
 .photo-upload--compact {
@@ -120,5 +112,4 @@
 
   .photo-upload__camera { width: 44px; height: 34px; }
   .photo-upload__title { font-size: calc(12px * var(--font-scale)); }
-  .photo-upload__hint { font-size: calc(10px * var(--font-scale)); }
 }
