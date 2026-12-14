@@ -4,12 +4,10 @@ A match scouting, pit scouting, and alliance selection app for FIRST Tech Challe
 
 ## At a competition
 
-1. **Sign in before you lose signal.** Open the active event and confirm that the schedule is loaded. If needed, import or refresh it using its FTCScout event code.
-2. **Scout a robot.** Pick a qualification match and a station to fill in the team number. The form saves a draft on the device, but only **Submit** adds the observation to Current Data. If a submission is pending, reconnect and check that it synced before clearing local data.
+1. **Sign in before you lose signal.** Open **Event Data → Schedule** to load the roster and matches from FTCScout. If they are unavailable, you can enter match and team numbers manually.
+2. **Scout a robot.** Enter the match and team numbers, choose the alliance, and record the robot’s performance. The form saves a draft on your device. Select **Submit** to add the observation to Event Data, then **Next Match** to fill in the next qualification match number.
 3. **Visit the pits.** Save one pit profile per team per event to record what the robot can do and which role it prefers.
-4. **Compare teams.** Current Data has rankings, side-by-side comparisons, and a partner shortlist. Check the match counts before relying on a ranking. The Strategy Sandbox can draw and replay routes using the same event's scouting data.
-
-Record a robot's own scoring actions separately from hive tips, which are counted for the whole alliance.
+4. **Compare teams.** **Event Data → Rankings** has side-by-side comparisons and a partner finder. Check each team’s scouting coverage before relying on a ranking. Use **Strategy Sandbox** to position robots and try different hive orientations.
 
 ## Run locally
 
