@@ -173,7 +173,6 @@ export default function Index() {
   }, [activeEvent.code, formStarted])
 
   useLoad((options) => {
-    console.log('Match scouting page loaded.')
     // Deep-linked from a "My Scouting Data" entry's Edit button. This form
     // only knows the current game, so an older season's event is ignored
     // rather than overwritten with BIOBUZZ-shaped data.
@@ -229,50 +228,47 @@ export default function Index() {
     confirmationResolver.current = null
   }, [])
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const applyLoaded = (saved: any) => {
-    if (editMode && saved.matchId && saved.teamNumber) {
-      setMatchId(saved.matchId)
-      setTeamNumber(saved.teamNumber)
-      if (saved.editTarget && (!editTarget ||
-        saved.editTarget.eventCode !== editTarget.eventCode ||
-        saved.editTarget.matchId !== editTarget.matchId ||
-        saved.editTarget.teamNumber !== editTarget.teamNumber ||
-        saved.editTarget.observationKey !== editTarget.observationKey)) {
-        setEditTarget(saved.editTarget)
-      }
-    }
-    setAlliance((saved.alliance as Alliance) ?? 'red')
-    setScoutedBy((saved.scoutedBy as string) ?? null)
-    setOriginalScoutName((saved.scoutName as string) ?? null)
-    setAuto({ ...emptyAuto(), ...(saved.auto as Partial<AutoData>), noteTags: (saved.auto?.noteTags ?? []).map(noteTagLabel) })
-    setTeleop({
-      ...emptyTeleop(),
-      ...(saved.teleop as Partial<TeleopData>),
-      foulCategory: foulCategoryFor(saved.teleop ?? {}),
-      noteTags: (saved.teleop?.noteTags ?? []).map(noteTagLabel)
-    })
-    setEndgame({ ...emptyEndgame(), ...(saved.endgame as Partial<EndgameData>) })
-    setOverallNotes((saved.overallNotes as string) ?? '')
-  }
-
   // Edit mode loads only the selected observation key. New mode resumes only
   // a matching draft; it never silently turns an old submitted row into the
   // current form's edit target.
   useEffect(() => {
     setLoadedIdentity('')
     setLoadError('')
-    if (!userId || (!editMode && (!matchId || !teamNumber || !eventCode))) {
-      return
-    }
+    if (!userId) return
     if (editMode && !editTarget) {
       setLoadError('Could not identify the observation to edit. Reopen it from Match Details.')
       return
     }
-    const observationKey = editMode ? editTarget!.observationKey : userId
-    let cancelled = false
+    if (!loadMatchId || !loadTeamNumber || !loadEventCode) return
 
-    const finishLoading = (saved: any) => {
+    const applyLoaded = (saved: Partial<BiobuzzEntry>) => {
+      if (editMode && saved.matchId && saved.teamNumber) {
+        setMatchId(saved.matchId)
+        setTeamNumber(saved.teamNumber)
+        if (saved.editTarget && (!editTarget ||
+          saved.editTarget.eventCode !== editTarget.eventCode ||
+          saved.editTarget.matchId !== editTarget.matchId ||
+          saved.editTarget.teamNumber !== editTarget.teamNumber ||
+          saved.editTarget.observationKey !== editTarget.observationKey)) {
+          setEditTarget(saved.editTarget)
+        }
+      }
+      setAlliance(saved.alliance ?? 'red')
+      setScoutedBy(saved.scoutedBy ?? null)
+      setOriginalScoutName(saved.scoutName ?? null)
+      setAuto({ ...emptyAuto(), ...saved.auto, noteTags: (saved.auto?.noteTags ?? []).map(noteTagLabel) })
+      setTeleop({
+        ...emptyTeleop(),
+        ...saved.teleop,
+        foulCategory: foulCategoryFor(saved.teleop ?? {}),
+        noteTags: (saved.teleop?.noteTags ?? []).map(noteTagLabel)
+      })
+      setEndgame({ ...emptyEndgame(), ...saved.endgame })
+      setOverallNotes(saved.overallNotes ?? '')
+    }
+
+    let cancelled = false
+    const finishLoading = (saved: Partial<BiobuzzEntry> | null) => {
       if (cancelled) return
       if (!saved) {
         if (editMode) setLoadError('This observation no longer exists. Reload it before saving.')
@@ -285,8 +281,8 @@ export default function Index() {
 
     if (editMode) {
       const timer = setTimeout(() => {
-        fetchScoutEntry(userId, loadEventCode, loadMatchId, loadTeamNumber, observationKey)
-          .then(finishLoading)
+        fetchScoutEntry(userId, loadEventCode, loadMatchId, loadTeamNumber, targetObservationKey)
+          .then((entry) => finishLoading(entry as BiobuzzEntry | null))
           .catch(() => finishLoading(null))
       }, 450)
       return () => {
@@ -295,15 +291,15 @@ export default function Index() {
       }
     }
 
-    const backup =
-      Taro.getStorageSync(scoutBackupKey(userId, eventCode, matchId, teamNumber, observationKey)) ||
-      Taro.getStorageSync(scoutBackupKey(userId, eventCode, matchId, teamNumber))
+    const backup = (
+      Taro.getStorageSync(scoutBackupKey(userId, loadEventCode, loadMatchId, loadTeamNumber, targetObservationKey)) ||
+      Taro.getStorageSync(scoutBackupKey(userId, loadEventCode, loadMatchId, loadTeamNumber))
+    ) as BiobuzzEntry | undefined
     const isMatchingDraft = backup &&
-      entryEventCode(backup) === eventCode && backup.matchId === matchId && backup.teamNumber === teamNumber &&
-      (backup.observationKey ?? backup.scoutedBy ?? userId) === observationKey
+      entryEventCode(backup) === loadEventCode && backup.matchId === loadMatchId && backup.teamNumber === loadTeamNumber &&
+      (backup.observationKey ?? backup.scoutedBy ?? userId) === targetObservationKey
     finishLoading(isMatchingDraft ? backup : null)
-    return () => { cancelled = true }
-  }, [loadEventCode, loadMatchId, loadTeamNumber, userId, editMode, editTarget, identity])
+  }, [loadEventCode, loadMatchId, loadTeamNumber, userId, editMode, editTarget, identity, targetObservationKey])
 
   const currentEntry = (): BiobuzzEntry => ({
     observationKey: targetObservationKey || undefined,

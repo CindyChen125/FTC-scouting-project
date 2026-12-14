@@ -40,8 +40,6 @@ export const registerManagedEvents = (events: CompetitionEvent[]) => {
   managedEvents = events
 }
 
-export const managedEventList = () => managedEvents
-
 // Imported event names are official content, not interface messages.
 export const eventLabel = (event: EventInfo) => event.code === 'BIOBUZZ-PRACTICE' ? t('BIOBUZZ 练习赛 Practice & Scrimmages') : event.name
 

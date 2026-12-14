@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Text, View } from '@tarojs/components'
-import Taro, { useLoad } from '@tarojs/taro'
+import Taro from '@tarojs/taro'
 import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
@@ -10,20 +10,19 @@ import { profileLabel, MatchScoutEntry } from '../../types/scouting'
 import { entryEventCode } from '../../data/events'
 import { readImportedEvents, refreshEventImportIfStale, syncImportedEvents } from '../../data/ftcScout'
 import { useActiveEvent } from '../../data/ActiveEventContext'
-import { flushOutbox, pendingCount, subscribeScoutEntries } from '../../supabase/scouting'
+import { pendingCount, subscribeScoutEntries } from '../../supabase/scouting'
 import './index.scss'
 
 export default function Home() {
   useLanguage()
   const { profile, isAdmin, userId } = useAuth()
   const canManageTeam = isAdmin || profile?.role === 'team_leader'
+  const accountName = profile ? profileLabel(profile).replace(/^./u, (initial) => initial.toUpperCase()) : ''
   const { activeEvent, offline: activeEventOffline } = useActiveEvent()
   const [entries, setEntries] = useState<MatchScoutEntry[]>([])
   const [importedEvents, setImportedEvents] = useState(readImportedEvents)
   const [dataMayBePartial, setDataMayBePartial] = useState(false)
   const [queued, setQueued] = useState(pendingCount)
-
-  useLoad(() => console.log('Home page loaded.'))
 
   useEffect(() => {
     setImportedEvents(readImportedEvents())
@@ -35,9 +34,6 @@ export default function Home() {
     syncImportedEvents().then((events) => {
       if (active) setImportedEvents(events)
     }).catch(() => {})
-    if (typeof flushOutbox === 'function') {
-      flushOutbox().then(({ pending }) => { if (active) setQueued(pending) })
-    }
     return () => { active = false }
   }, [userId])
 
@@ -51,16 +47,16 @@ export default function Home() {
     () => setDataMayBePartial(true)
   ), [userId])
 
-  const rosterCode = activeEvent.ftcScoutCode
+  const linkedCode = activeEvent.ftcScoutCode
   const season = activeEvent.season
   useEffect(() => {
-    if (!userId || !rosterCode) return
+    if (!userId || !linkedCode) return
     let active = true
-    refreshEventImportIfStale(rosterCode, season).catch(() => {}).finally(() => {
+    refreshEventImportIfStale(linkedCode, season).catch(() => {}).finally(() => {
       if (active) setImportedEvents(readImportedEvents())
     })
     return () => { active = false }
-  }, [userId, rosterCode, season])
+  }, [userId, linkedCode, season])
 
   const progress = useMemo(() => {
     const scoped = entries.filter((entry) => entryEventCode(entry) === activeEvent.code)
@@ -82,7 +78,7 @@ export default function Home() {
         <View className='home-intro'>
           <View>
             <Text className='home-title'>{activeEvent.name}</Text>
-            {profile && <Text className='home-subtitle'>{profileLabel(profile)}</Text>}
+            {accountName && <Text className='home-subtitle'>{accountName}</Text>}
           </View>
           {(dataMayBePartial || activeEventOffline) && (
             <View className='home-offline-state'>

@@ -33,7 +33,7 @@ import { officialOpr } from '../../utils/officialOpr'
 import EventSchedule from './EventSchedule'
 import ScoutingBrowser from './ScoutingBrowser'
 import { useAuth } from '../../auth/AuthContext'
-import { fetchProfiles } from '../../supabase/admin'
+import { useScoutNames } from '../../data/useScoutNames'
 import { exportPitToExcel } from '../../utils/exportEntries'
 import './index.scss'
 
@@ -69,7 +69,7 @@ export default function CurrentData() {
   const [query, setQuery] = useState('')
   // Empty selection = Overall (weighted composite). One or more selected =
   // rank by the average of those factors' scores.
-  const [selectedFactors, setSelectedFactors] = useState<string[]>([])
+  const [factorSelection, setFactorSelection] = useState<string[]>([])
   const [selection, setSelection] = useState<{ userId: string | null; code: string }>()
   const eventCode = selection && selection.userId === userId ? selection.code : readViewedEventCode(activeEvent.code)
   const [importedEvents, setImportedEvents] = useState(readImportedEvents)
@@ -130,29 +130,19 @@ export default function CurrentData() {
   useEffect(() => {
     setEntries([])
     setPitEntries([])
-    setNames({})
     setQueued(0)
     setImportedEvents(readImportedEvents())
   }, [userId])
   useEffect(() => {
-    setSelectedFactors([])
+    setFactorSelection([])
     setWeights(loadStoredWeights(baseModel))
   }, [eventCode, userId, baseModel])
   const [eventPickerOpen, setEventPickerOpen] = useState(false)
-  // user id -> display name, so entries show who really scouted them even
-  // after someone is renamed.
-  const [names, setNames] = useState<Record<string, string>>({})
-
-  // Keyed on userId: profiles are unreadable until signed in, so fetching on
-  // mount alone would run before login and never retry.
-  useEffect(() => {
-    if (!userId) return
-    fetchProfiles()
-      .then((profiles) =>
-        setNames(Object.fromEntries(profiles.map((p) => [p.userId, p.displayName || p.username])))
-      )
-      .catch(() => setNames({}))
-  }, [userId])
+  const names = useScoutNames(userId)
+  const selectedFactors = useMemo(
+    () => factorSelection.filter((key) => rankingModel.factors.some((factor) => factor.key === key)),
+    [factorSelection, rankingModel]
+  )
 
   const isOverall = selectedFactors.length === 0
 
@@ -169,7 +159,7 @@ export default function CurrentData() {
   }
 
   const toggleFactor = (factor: string) => {
-    setSelectedFactors((prev) =>
+    setFactorSelection((prev) =>
       prev.includes(factor) ? prev.filter((f) => f !== factor) : [...prev, factor]
     )
   }
@@ -196,17 +186,20 @@ export default function CurrentData() {
   // which fails at the same time, so no second banner.
   useEffect(() => subscribePitEntries(userId, setPitEntries), [userId])
 
-  const updateWeight = (factor: string, value: number) => {
-    setWeights((prev) => {
-      const next = { ...prev, [factor]: value }
-      writeScopedStorage(rankingModel.storageKey, next)
-      return next
-    })
+  const saveWeights = (next: RankingWeights) => {
+    setWeights(next)
+    writeScopedStorage(rankingModel.storageKey, next)
   }
 
-  const resetWeights = () => {
-    setWeights({ ...rankingModel.defaultWeights })
-    writeScopedStorage(rankingModel.storageKey, { ...rankingModel.defaultWeights })
+  const changeTab = (tab: MainTab) => {
+    setMainTab(tab)
+    setSearchOpen(false)
+    setQuery('')
+  }
+
+  const toggleSearch = () => {
+    if (searchOpen) setQuery('')
+    setSearchOpen(!searchOpen)
   }
 
   const eventEntries = useMemo(
@@ -272,8 +265,9 @@ export default function CurrentData() {
   return (
     <View className='data-page'>
       <AppHeader title={t("Current Data")} showBack
-        onSearch={mainTab === 'rankings' || mainTab === 'pit' ? () => setSearchOpen((open) => !open) : undefined}
-        hideSearch={mainTab === 'mine' || mainTab === 'schedule'} />
+        onSearch={mainTab === 'rankings' || mainTab === 'pit' ? toggleSearch : undefined}
+        hideSearch={mainTab === 'mine' || mainTab === 'schedule'}
+      />
 
       <View className='page-content'>
         <View className='event-selector'>
@@ -303,14 +297,16 @@ export default function CurrentData() {
           {([['mine', 'Scouting'], ['schedule', 'Schedule'], ['rankings', 'Rankings'], ['pit', 'Pit']] as const)
             .map(([tab, label]) => (
               <Button key={tab} className={`tab-item ${mainTab === tab ? 'active' : ''}`}
-                aria-pressed={mainTab === tab} onClick={() => setMainTab(tab)}>{t(label)}</Button>
+                aria-pressed={mainTab === tab} onClick={() => changeTab(tab)}
+              >{t(label)}</Button>
             ))}
         </View>
 
         {searchOpen && (mainTab === 'rankings' || mainTab === 'pit') && (
           <Input className='search-input' value={query}
             placeholder={t(mainTab === 'pit' ? 'Search by team #' : 'Search by team # or name')}
-            onInput={(e) => setQuery(e.detail.value)} />
+            onInput={(e) => setQuery(e.detail.value)}
+          />
         )}
 
         {mainTab === 'mine' && (
@@ -404,7 +400,7 @@ export default function CurrentData() {
             <View className='mode-bar'>
               <View
                 className={`mode-item ${isOverall ? 'active' : ''}`}
-                onClick={() => setSelectedFactors([])}
+                onClick={() => setFactorSelection([])}
               >{t("Overall")}</View>
               {rankingModel.factors.map((f) => (
                 <View
@@ -426,7 +422,7 @@ export default function CurrentData() {
               <View className='weights-panel'>
                 <View className='weights-panel-head'>
                   <Text className='weights-panel-title'>{t("Adjust weights")}</Text>
-                  <Text className='weights-reset' onClick={resetWeights}>{t("Reset")}</Text>
+                  <Text className='weights-reset' onClick={() => saveWeights({ ...rankingModel.defaultWeights })}>{t("Reset")}</Text>
                 </View>
                 {rankingModel.factors.map((f) => (
                   <View className='weight-row' key={f.key}>
@@ -439,11 +435,10 @@ export default function CurrentData() {
                       max={1}
                       step={0.05}
                       value={weights[f.key] ?? 0}
-                      onChange={(v) => updateWeight(f.key, v)}
+                      onChange={(value) => saveWeights({ ...weights, [f.key]: value })}
                     />
                   </View>
                 ))}
-                <Text className='weights-note'>{t('权重合计 100%。 Weights total 100%.')}</Text>
               </View>
             )}
 

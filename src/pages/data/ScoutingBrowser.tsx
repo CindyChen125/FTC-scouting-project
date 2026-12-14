@@ -48,7 +48,8 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
         <View className='browser-modes'>
           {(['team', 'match'] as const).map((mode) => (
             <Button key={mode} className={`browser-control ${mode === by ? 'selected' : ''}`}
-              aria-pressed={mode === by} onClick={() => changeMode(mode)}>
+              aria-pressed={mode === by} onClick={() => changeMode(mode)}
+            >
               {t(mode === 'team' ? 'By team' : 'By match')}
             </Button>
           ))}
@@ -59,7 +60,8 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
             setQuery(detail.value)
             setExpanded('')
             setLimit(pageSize)
-          }} />
+          }}
+        />
       </View>
 
       {groups.length ? (
@@ -67,7 +69,8 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
           {groups.slice(0, limit).map(([key, group]) => (
             <View className='browser-group' key={key}>
               <Button className='browser-row' aria-expanded={expanded === key}
-                onClick={() => setExpanded(expanded === key ? '' : key)}>
+                onClick={() => setExpanded(expanded === key ? '' : key)}
+              >
                 <Text>{label(by, key)}</Text>
                 <Text className='browser-detail'>{t('observationCount', { count: group.length })}{expanded === key ? ' ▴' : ' ▾'}</Text>
               </Button>
@@ -83,7 +86,8 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
                 ].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')
                 return (
                   <Button className='browser-row browser-observation'
-                    key={url} onClick={() => Taro.navigateTo({ url })}>
+                    key={url} onClick={() => Taro.navigateTo({ url })}
+                  >
                     <View>
                       <Text className='browser-observation-title'>{detailLabel}</Text>
                       <Text className='browser-detail'>

@@ -223,7 +223,8 @@ export default function Admin() {
             <View className='field-row'>
               <Text className='field-label'>{t('FTCScout event code (optional)')}</Text>
               <Input className='field-input' value={eventCode} maxlength={24}
-                onInput={(event) => setEventCode(event.detail.value)} />
+                onInput={(event) => setEventCode(event.detail.value)}
+              />
             </View>
             <View className='field-row'>
               <Text className='field-label'>{t('赛季 Season')}</Text>

@@ -49,14 +49,10 @@
   "Active account": { "en": "Active", "zh": "使用中" },
   "Deactivated account": { "en": "Deactivated", "zh": "已停用" },
   "pit reports": { "en": " pit reports", "zh": " 份赛前报告" },
-  "Register Your Team": { "en": "Register Your Team", "zh": "注册您的队伍" },
   "FTC Team Number": { "en": "FTC Team Number", "zh": "FTC 队伍编号" },
   "Team Name": { "en": "Team Name", "zh": "队伍名称" },
-  "Your team name": { "en": "Your team name", "zh": "输入队伍名称" },
   "Leader Username": { "en": "Leader Username", "zh": "队长用户名" },
   "Email": { "en": "Email", "zh": "电子邮箱" },
-  "Your email address": { "en": "Your email address", "zh": "输入电子邮箱" },
-  "Use at least 8 characters.": { "en": "Use at least 8 characters.", "zh": "至少输入 8 个字符。" },
   "Check team number, username, and password": { "en": "Check the team number, username, and password.", "zh": "请检查队伍编号、用户名和密码。" },
   "Check team name, email, and password": { "en": "Check the team name, email, and password (8+ characters).", "zh": "请检查队伍名称、邮箱和密码（至少 8 个字符）。" },
   "Team number already registered": { "en": "This team number is already registered.", "zh": "该队伍编号已被注册。" },
@@ -73,10 +69,9 @@
   "Already have an account? Sign in": { "en": "Already have an account? Sign in", "zh": "已有账号？登录" },
   "New team? Register your team": { "en": "New team? Register your team", "zh": "新队伍？注册您的队伍" },
   "Scouts: ask your team leader for an account.": { "en": "Scouts: ask your team leader for an account.", "zh": "侦查员账号请联系队长创建。" },
-  "Check your email to verify your account. Then sign in with your team number and username.": { "en": "Check your email to verify your account. Then sign in with your team number and username.", "zh": "请查看邮箱并完成验证，然后使用队伍编号和用户名登录。" },
-  "载入中… Loading…": {
+  "加载中… Loading…": {
     "en": "Loading…",
-    "zh": "载入中…"
+    "zh": "加载中…"
   },
   "请输入用户名和密码 Enter your username and password": {
     "en": "Enter your username and password",
@@ -810,10 +805,6 @@
     "en": "Submitted cloud records and queued uploads are kept.",
     "zh": "已提交的云端记录和等待上传的数据会保留。"
   },
-  "your username": {
-    "en": "your username",
-    "zh": "输入用户名"
-  },
   "e.g. alice": {
     "en": "e.g. alice",
     "zh": "例如 alice"
@@ -864,7 +855,7 @@
   },
   "Loading…": {
     "en": "Loading…",
-    "zh": "载入中…"
+    "zh": "加载中…"
   },
   "Loading this match…": {
     "en": "Loading this match…",
@@ -1625,10 +1616,6 @@
   "已自动备份 Auto-saved ✓": {
     "en": "Auto-saved ✓",
     "zh": "已自动备份 ✓"
-  },
-  "权重合计 100%。 Weights total 100%.": {
-    "en": "Weights total 100%.",
-    "zh": "权重合计 100%。"
   },
   "该赛事暂无赛前数据。 No pit data for this event.": {
     "en": "No pit data for this event.",

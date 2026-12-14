@@ -1,4 +1,4 @@
-import { CompetitionEvent, CURRENT_EVENT_CODE, findEvent } from './events'
+import { CompetitionEvent, EVENTS } from './events'
 import { readScopedStorage, writeScopedStorage } from './storageScope'
 
 const ACTIVE_EVENT_KEY = 'events:active-cache'
@@ -10,7 +10,7 @@ export function readCachedActiveEvent(): CompetitionEvent {
     if (cached?.code && cached?.name && cached?.season) return cached
   } catch { /* Fall through to the bundled event. */ }
 
-  const fallback = findEvent(CURRENT_EVENT_CODE)
+  const fallback = EVENTS[0]
   return {
     id: `bundled:${fallback.code}`,
     ...fallback,

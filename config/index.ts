@@ -3,6 +3,8 @@ import TsconfigPathsPlugin from 'tsconfig-paths-webpack-plugin'
 import devConfig from './dev'
 import prodConfig from './prod'
 
+const WEB_ROOT_FONT_SIZE = 36
+
 // https://taro-docs.jd.com/docs/next/config#defineconfig-辅助函数
 export default defineConfig<'webpack5'>(async (merge) => {
   const baseConfig: UserConfigExport<'webpack5'> = {
@@ -70,6 +72,15 @@ export default defineConfig<'webpack5'>(async (merge) => {
         chunkFilename: 'css/[name].[chunkhash].css'
       },
       postcss: {
+        // Keep the web scale fixed and let CSS breakpoints handle layout.
+        pxtransform: {
+          enable: true,
+          config: {
+            baseFontSize: 20,
+            minRootSize: WEB_ROOT_FONT_SIZE,
+            maxRootSize: WEB_ROOT_FONT_SIZE
+          }
+        },
         autoprefixer: {
           enable: true,
           config: {}

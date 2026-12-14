@@ -3,10 +3,10 @@
   top: 0;
   z-index: 100;
   display: flex;
-  min-height: 56PX;
+  min-height: 54PX;
   align-items: center;
   justify-content: space-between;
-  padding: calc(env(safe-area-inset-top, 0px) + 6PX) max(12PX, env(safe-area-inset-right, 0px)) 6PX max(12PX, env(safe-area-inset-left, 0px));
+  padding: calc(env(safe-area-inset-top, 0px) + 5PX) max(12PX, env(safe-area-inset-right, 0px)) 5PX max(12PX, env(safe-area-inset-left, 0px));
   border-bottom: 1px solid var(--color-border);
   background: var(--color-card-bg);
   box-shadow: 0 3px 14px var(--color-shadow);
@@ -29,8 +29,6 @@
   .app-header-side { width: 112px; }
   .app-header-side-right { width: auto; }
   .app-header-back { padding-inline: 9px; }
-  .app-header-back-label { font-size: max(14PX, calc(16px * var(--font-scale))); }
-  .app-header-title { font-size: max(16PX, calc(21px * var(--font-scale))); }
   .app-header-icon-btn { min-width: 44PX; padding-inline: 4px; }
   .app-header-language-btn { min-width: 44PX; padding-inline: 5px; }
 }

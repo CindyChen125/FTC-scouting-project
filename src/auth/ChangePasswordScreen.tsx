@@ -2,13 +2,12 @@ import { useState } from 'react'
 import { View, Text, Input } from '@tarojs/components'
 import { translate as t } from '../i18n'
 import { useLanguage } from '../i18n/LanguageContext'
-import { completeTemporaryPassword } from '../supabase/admin'
 import { useAuth } from './AuthContext'
 import './LoginScreen.scss'
 
-export default function ChangePasswordScreen({ onChanged }: { onChanged: () => Promise<void> }) {
+export default function ChangePasswordScreen() {
   const { language, toggleLanguage } = useLanguage()
-  const { signOut } = useAuth()
+  const { changePassword, signOut } = useAuth()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [busy, setBusy] = useState(false)
@@ -22,10 +21,9 @@ export default function ChangePasswordScreen({ onChanged }: { onChanged: () => P
     setBusy(true)
     setError('')
     try {
-      await completeTemporaryPassword(current, next)
+      await changePassword(current, next)
       setCurrent('')
       setNext('')
-      await onChanged()
     } catch (err) { setError((err as Error)?.message || 'Password change failed') }
     finally { setBusy(false) }
   }
@@ -39,16 +37,19 @@ export default function ChangePasswordScreen({ onChanged }: { onChanged: () => P
       <View className='login-field'>
         <Text className='login-label'>{t('Current temporary password')}</Text>
         <Input className='login-input' password value={current}
-          onInput={(e) => setCurrent(e.detail.value)} />
+          onInput={(e) => setCurrent(e.detail.value)}
+        />
       </View>
       <View className='login-field'>
         <Text className='login-label'>{t('New password (8+ characters)')}</Text>
         <Input className='login-input' password value={next}
-          onInput={(e) => setNext(e.detail.value)} onConfirm={submit} />
+          onInput={(e) => setNext(e.detail.value)} onConfirm={submit}
+        />
       </View>
       {!!error && <Text className='login-error'>{t(error)}</Text>}
       <View className={`login-btn ${busy ? 'busy' : ''}`} role='button'
-        onClick={busy ? undefined : submit}>{t(busy ? 'Updating password…' : 'Save new password')}</View>
+        onClick={busy ? undefined : submit}
+      >{t(busy ? 'Updating password…' : 'Save new password')}</View>
       <View className='login-switch' role='button' onClick={signOut}>{t('Sign out')}</View>
     </View>
   </View>

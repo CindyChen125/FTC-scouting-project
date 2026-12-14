@@ -35,6 +35,24 @@ export const completeTemporaryPassword = (currentPassword: string, newPassword: 
 
 export const deleteScout = (userId: string) => callAdminFunction('deleteUser', { userId })
 
+export const profileFromRow = (row: {
+  user_id: string
+  team_id: string
+  username: string
+  display_name: string | null
+  role: UserRole | null
+  is_active: boolean
+  must_change_password: boolean
+}): Profile => ({
+  userId: row.user_id,
+  teamId: row.team_id,
+  username: row.username,
+  displayName: row.display_name ?? '',
+  role: row.role ?? 'scout',
+  isActive: row.is_active,
+  mustChangePassword: row.must_change_password
+})
+
 // Everything below is ordinary table access — RLS and the profiles trigger
 // decide what the caller is actually allowed to change.
 
@@ -45,15 +63,7 @@ export async function fetchProfiles(teamId?: string): Promise<Profile[]> {
   if (teamId) query = query.eq('team_id', teamId)
   const { data, error } = await query.order('created_at', { ascending: true })
   if (error) throw error
-  return (data ?? []).map((row) => ({
-    userId: row.user_id,
-    teamId: row.team_id,
-    username: row.username,
-    displayName: row.display_name ?? '',
-    role: (row.role as UserRole) ?? 'scout',
-    isActive: !!row.is_active,
-    mustChangePassword: !!row.must_change_password
-  }))
+  return (data ?? []).map(profileFromRow)
 }
 
 async function updateProfile(userId: string, patch: Record<string, unknown>) {

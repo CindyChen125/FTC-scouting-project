@@ -124,11 +124,14 @@ export default function PlatformAdmin() {
         <Text className='section-title'>{t('Create a team')}</Text>
         <Text className='admin-hint'>{t('A temporary leader password will be shown once. No email address is needed.')}</Text>
         <Input className='field-input' type='number' value={newTeamNumber} placeholder={t('FTC Team Number')}
-          onInput={(event) => setNewTeamNumber(event.detail.value)} />
+          onInput={(event) => setNewTeamNumber(event.detail.value)}
+        />
         <Input className='field-input' value={newTeamName} maxlength={100} placeholder={t('Team Name')}
-          onInput={(event) => setNewTeamName(event.detail.value)} />
+          onInput={(event) => setNewTeamName(event.detail.value)}
+        />
         <Input className='field-input' value={newLeaderUsername} maxlength={40} placeholder={t('Leader Username')}
-          onInput={(event) => setNewLeaderUsername(event.detail.value)} />
+          onInput={(event) => setNewLeaderUsername(event.detail.value)}
+        />
         <View className={`admin-btn ${busy ? 'busy' : ''}`} onClick={busy ? undefined : addTeam}>{t('Create team and leader')}</View>
       </View>
       <View className='section-card'>
@@ -136,7 +139,8 @@ export default function PlatformAdmin() {
         <View className='platform-team-list'>
           {teams.map((team) => <View key={team.id}
             className={`platform-team ${team.id === selectedId ? 'selected' : ''}`}
-            onClick={() => choose(team.id)} role='button'>
+            onClick={() => choose(team.id)} role='button'
+          >
             <View className='platform-team-head'>
               <Text className='member-name'>#{team.teamNumber} {team.name}</Text>
               <Text className={`platform-status ${team.isActive ? 'active' : ''}`}>
@@ -158,7 +162,8 @@ export default function PlatformAdmin() {
               selected.isActive ? 'Suspend team' : 'Reactivate team',
               selected.isActive ? 'Members will lose access until the team is reactivated.' : 'Restore access to this team?',
               () => setTeamActive(selected.id, !selected.isActive)
-            )}>{t(selected.isActive ? 'Suspend team' : 'Reactivate team')}</View>}
+            )}
+            >{t(selected.isActive ? 'Suspend team' : 'Reactivate team')}</View>}
         </View>
         {!selected.isActive && <Text className='admin-hint'>{t('Reactivate this team before resetting or creating accounts.')}</Text>}
         <Text className='section-title'>{t('Members')} ({members.length})</Text>
@@ -173,12 +178,14 @@ export default function PlatformAdmin() {
             {member.mustChangePassword ? ` · ${t('Password change required')}` : ''}</Text>
           {editingId === member.userId && <View className='member-editor'>
             <Input className='field-input' value={draftName} maxlength={100}
-              onInput={(event) => setDraftName(event.detail.value)} />
+              onInput={(event) => setDraftName(event.detail.value)}
+            />
             <View className='member-actions'>
               <View className='chip primary' onClick={() => {
                 if (!draftName.trim()) { toast('Name required'); return }
                 run(() => setProfileDisplayName(member.userId, draftName.trim())).then(() => setEditingId(null))
-              }}>{t('保存 Save')}</View>
+              }}
+              >{t('保存 Save')}</View>
               <View className='chip' onClick={() => setEditingId(null)}>{t('Cancel')}</View>
             </View>
           </View>}
@@ -188,22 +195,27 @@ export default function PlatformAdmin() {
             <View className='chip' onClick={() => run(() => setProfileActive(member.userId, !member.isActive))}>
               {t(member.isActive ? '停用 Deactivate' : '启用 Reactivate')}</View>
             <View className='chip danger' onClick={() => confirm('删除账号 Delete account',
-              t('deleteAccount', { name: profileLabel(member) }), () => deleteScout(member.userId))}>{t('删除 Delete')}</View>
+              t('deleteAccount', { name: profileLabel(member) }), () => deleteScout(member.userId))}
+            >{t('删除 Delete')}</View>
             {member.isActive && selected.leaderUserId !== userId && <View className='chip primary'
               onClick={() => confirm('Replace team leader', 'Make this Scout the new Team Leader?',
-                () => transferTeamLeader(selected.id, member.userId))}>{t('Make Team Leader')}</View>}
+                () => transferTeamLeader(selected.id, member.userId))}
+            >{t('Make Team Leader')}</View>}
           </View>}
           {member.role === 'team_leader' && selected.isActive &&
             <View className='member-actions'><View className='chip'
-              onClick={busy ? undefined : () => resetPassword(member)}>{t('重置密码 Password')}</View></View>}
+              onClick={busy ? undefined : () => resetPassword(member)}
+            >{t('重置密码 Password')}</View></View>}
           {member.userId === userId && <Text className='member-protection'>{t('Team 19682 leadership is protected.')}</Text>}
         </View>)}
         {selected.isActive && <View className='platform-add'>
           <Text className='section-title'>{t('添加侦查员 Add scout')}</Text>
           <Input className='field-input' value={username} placeholder={t('用户名 Username')}
-            onInput={(event) => setUsername(event.detail.value)} />
+            onInput={(event) => setUsername(event.detail.value)}
+          />
           <Input className='field-input' value={displayName} placeholder={t('显示名 Display name')}
-            onInput={(event) => setDisplayName(event.detail.value)} />
+            onInput={(event) => setDisplayName(event.detail.value)}
+          />
           <View className={`admin-btn ${busy ? 'busy' : ''}`} onClick={busy ? undefined : addScout}>{t('添加 Add scout')}</View>
         </View>}
       </View>}

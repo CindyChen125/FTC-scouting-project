@@ -58,7 +58,8 @@ export default function StrategyTimelinePanel(props: Props) {
     </View>
     <Slider className='strategy-timeline-slider' min={0} max={props.duration} step={0.1} value={Math.min(props.time, props.duration)}
       activeColor='#376cbb' backgroundColor='#c9ced1' blockSize={20}
-      onChange={(event) => props.onScrub(Number(event.detail.value))} />
+      onChange={(event) => props.onScrub(Number(event.detail.value))}
+    />
     <Text className='strategy-help strategy-route-help'>{t('选择机器人，再点“路径点”工具并点击场地；拖动编号圆点调整路径。 Select a robot, choose Waypoint, then click the field; drag numbered points to adjust the route.')}</Text>
     <View className='strategy-timeline-route-heading'>
       <Text className='strategy-panel-title'>{t('路径 Route')}: {label(selected.id)}</Text>
@@ -67,13 +68,16 @@ export default function StrategyTimelinePanel(props: Props) {
     {!points.length && <Text className='strategy-help strategy-route-empty'>{t('尚无路径点 No waypoints yet')}</Text>}
     <View className='strategy-waypoint-list'>{points.map((point, index) => <View key={point.id}
       className={`strategy-waypoint-row ${props.selectedWaypointId === point.id ? 'active' : ''}`}
-      onClick={() => props.onSelectWaypoint(selected.id, point.id)}>
+      onClick={() => props.onSelectWaypoint(selected.id, point.id)}
+    >
       <Text className='strategy-waypoint-label'>#{index + 1} · ({point.x.toFixed(1)}, {point.y.toFixed(1)}) {t('英寸 in')}</Text>
       <View className='strategy-waypoint-edit'>
         <View className='strategy-control'><Text>{t('到达时间 Arrival (s)')}</Text><Input type='number' value={String(Number(point.at.toFixed(1)))}
-          onInput={(event) => { const raw = event.detail.value.trim(); const value = Number(raw); if (raw && Number.isFinite(value)) props.onChange(selected.id, point.id, { at: value }) }} /></View>
+          onInput={(event) => { const raw = event.detail.value.trim(); const value = Number(raw); if (raw && Number.isFinite(value)) props.onChange(selected.id, point.id, { at: value }) }}
+        /></View>
         <View className='strategy-control'><Text>{t('朝向 Heading (degrees)')}</Text><Input type='number' value={String(Math.round(point.heading))}
-          onInput={(event) => { const raw = event.detail.value.trim(); const value = Number(raw); if (raw && Number.isFinite(value)) props.onChange(selected.id, point.id, { heading: value }) }} /></View>
+          onInput={(event) => { const raw = event.detail.value.trim(); const value = Number(raw); if (raw && Number.isFinite(value)) props.onChange(selected.id, point.id, { heading: value }) }}
+        /></View>
       </View>
       <View className='strategy-waypoint-actions'>
         <View className={`strategy-action strategy-action-text ${index === 0 ? 'disabled' : ''}`} onClick={(event) => { event.stopPropagation(); props.onReorder(selected.id, point.id, -1) }}><Text>↑</Text></View>
@@ -87,7 +91,8 @@ export default function StrategyTimelinePanel(props: Props) {
       {props.currentWarnings.length > 0 && <Text className='strategy-warning-now'>{t('当前时间有警示 Warnings at current time')}</Text>}
       {!props.warnings.length && <Text className='strategy-help'>{t('未发现规划冲突 No planning conflicts detected')}</Text>}
       {props.warnings.map((warning) => <Text key={warning.key} className='strategy-warning-item'
-        onClick={() => props.onScrub(warning.at)}>{warningText(warning)}</Text>)}
+        onClick={() => props.onScrub(warning.at)}
+      >{warningText(warning)}</Text>)}
     </View>}
   </View>
 }

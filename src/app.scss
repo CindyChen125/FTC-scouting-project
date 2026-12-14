@@ -1,6 +1,5 @@
 :root {
   color-scheme: light;
-  --font-scale: 1;
   --color-bg: #eef2f7;
   --color-card-bg: #ffffff;
   --color-surface-subtle: #f4f7fb;
@@ -32,6 +31,10 @@
   --radius-panel: 14px;
   --radius-control: 10px;
   --shadow-panel: 0 5px 18px rgba(24, 43, 69, .08);
+}
+
+:root, .theme-root {
+  --font-scale: calc(.95 * var(--font-scale-preference, 1));
   --type-display: calc(38px * var(--font-scale));
   --type-headline: calc(28px * var(--font-scale));
   --type-title: calc(23px * var(--font-scale));
@@ -92,7 +95,10 @@ input, textarea, button { color: inherit; }
 * { box-sizing: border-box; }
 ::selection { background: var(--color-primary); color: var(--color-primary-contrast); }
 
-.page-content { padding: 20px max(20px, env(safe-area-inset-right, 0px)) calc(56px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
+.page-content {
+  margin-inline: auto;
+  padding: 18px max(18px, env(safe-area-inset-right, 0px)) calc(48px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+}
 
 button, .page-content button {
   min-height: 44px;
@@ -115,12 +121,23 @@ input:focus-visible, textarea:focus-visible, button:focus-visible, [role='button
 
 .tab-item, .weight-label, .field-label { min-width: 0; overflow-wrap: anywhere; }
 
+.sync-error {
+  display: block;
+  border: 1px solid currentColor;
+  background: var(--color-surface-subtle);
+  color: var(--color-danger);
+  border-radius: var(--radius-control);
+  padding: 16px;
+  font-size: var(--type-compact);
+  margin-bottom: 16px;
+}
+
 @media (min-width: 900px) {
-  .page-content { max-width: 980px; margin-inline: auto; padding-inline: 32px; }
+  .page-content { max-width: 980px; padding-inline: 28px; }
 }
 
 @media (max-width: 420px) {
-  .page-content { padding-top: 14px; padding-inline: max(14px, env(safe-area-inset-left, 0px)) max(14px, env(safe-area-inset-right, 0px)); }
+  .page-content { padding-top: 12px; padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px)); }
 }
 
 .auth-overlay { position: fixed; inset: 0; z-index: 9999; background: var(--color-bg); overflow-y: auto; }

@@ -180,6 +180,7 @@ export function useStrategyRoom(record: StrategyRecord | null, userId: string | 
   useEffect(() => {
     const id = record?.id
     if (!id || !userId || id.startsWith('local-')) { setStatus('idle'); setParticipants([]); return }
+    const roomSessionId = sessionId.current
     const saved = readPendingRoom(userId, id)
     baseRef.current = saved?.base ?? { board: record.board, timeline: record.timeline as StrategySnapshot['timeline'] }
     versionsRef.current = saved?.versions ?? record.objectRevisions ?? {}
@@ -187,7 +188,7 @@ export function useStrategyRoom(record: StrategyRecord | null, userId: string | 
     setPending(queueRef.current.length)
     setConflictKeys(saved?.conflicts ?? [])
     setStatus(saved?.conflicts?.length ? 'conflict' : 'connecting')
-    const updatePresence = () => updateStrategyPresence(id, userId, sessionId.current,
+    const updatePresence = () => updateStrategyPresence(id, userId, roomSessionId,
       displayNameRef.current, editingRef.current).catch((problem) => setError(safeErrorMessage(problem)))
     updatePresence()
     refreshParticipants(id)
@@ -200,7 +201,7 @@ export function useStrategyRoom(record: StrategyRecord | null, userId: string | 
       clearInterval(timer)
       if (typeof window !== 'undefined') window.removeEventListener('online', reconnect)
       unsubscribe()
-      leaveStrategyRoom(id, userId, sessionId.current).catch(() => {})
+      leaveStrategyRoom(id, userId, roomSessionId).catch(() => {})
     }
   }, [record?.id, userId])
 

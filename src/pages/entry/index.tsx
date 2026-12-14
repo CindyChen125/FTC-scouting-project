@@ -7,13 +7,12 @@ import AppHeader from '../../components/AppHeader'
 import { MatchScoutEntry } from '../../types/scouting'
 import { subscribeScoutEntry } from '../../supabase/scouting'
 import { useAuth } from '../../auth/AuthContext'
-import { fetchProfiles } from '../../supabase/admin'
+import { useScoutNames } from '../../data/useScoutNames'
 import { findEvent, eventLabel, entryEventCode, CURRENT_SEASON } from '../../data/events'
 import { gameForEntry } from '../../games'
 import './index.scss'
 
 function DetailRow({ label, value }: { label: string, value: string }) {
-  useLanguage()
   return (
     <View className='detail-row'>
       <Text className='detail-label'>{label}</Text>
@@ -31,7 +30,7 @@ export default function EntryDetail() {
   const [observationKey, setObservationKey] = useState('')
   const [entry, setEntry] = useState<MatchScoutEntry | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const [names, setNames] = useState<Record<string, string>>({})
+  const names = useScoutNames(userId)
 
   useLoad((options) => {
     if (options?.eventCode) setEventCode(decodeURIComponent(options.eventCode))
@@ -50,19 +49,6 @@ export default function EntryDetail() {
     }, undefined, observationKey)
     return unsubscribe
   }, [userId, eventCode, matchId, teamNumber, observationKey])
-
-  // Resolve user ids to current display names, so a renamed scout shows their
-  // new name rather than the one snapshotted when they submitted.
-  // Keyed on userId: profiles are unreadable until signed in, so fetching on
-  // mount alone would run before login and never retry.
-  useEffect(() => {
-    if (!userId) return
-    fetchProfiles()
-      .then((profiles) =>
-        setNames(Object.fromEntries(profiles.map((p) => [p.userId, p.displayName || p.username])))
-      )
-      .catch(() => setNames({}))
-  }, [userId])
 
   const goEdit = () => {
     if (!entry) return

@@ -77,7 +77,7 @@
 .strategy-robot-selected { outline: 3px solid #f7dc5f; outline-offset: 2px; }
 .strategy-robot-locked { border-style: dashed; cursor: default; }
 .strategy-robot-front { position: absolute; top: -11px; left: 50%; width: 0; height: 0; transform: translateX(-50%); border-right: 7px solid transparent; border-bottom: 9px solid #fff; border-left: 7px solid transparent; filter: drop-shadow(0 1px 1px #18293e); }
-.strategy-robot-number { max-width: 100%; color: #fff; font-size: clamp(9px, 1.5vw, 15px); font-weight: 800; line-height: 1; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #142034; white-space: nowrap; }
+.strategy-robot-number { max-width: 100%; color: #fff; font-size: 12PX; font-weight: 800; line-height: 1; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #142034; white-space: nowrap; }
 .strategy-orientation { display: flex; justify-content: space-between; gap: 9px; margin-top: 10px; color: var(--color-label); font-size: calc(12px * var(--font-scale)); }
 .strategy-caveat { display: block; margin-top: 10px; color: var(--color-text-muted); font-size: calc(12px * var(--font-scale)); line-height: 1.4; }
 .strategy-panel { padding: 20px; }

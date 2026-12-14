@@ -319,11 +319,12 @@ export function subscribeScoutEntries(
   onChange: (entries: MatchScoutEntry[]) => void,
   onError?: (err: Error) => void
 ) {
+  if (!userId) return () => {}
   let remote: MatchScoutEntry[] = []
   let active = true
 
   const emit = () => {
-    if (active && userId && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
+    if (active && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
   }
 
   const load = async () => {
@@ -336,7 +337,7 @@ export function subscribeScoutEntries(
       )
       if (!active || storageScopeUserId() !== userId) return
       if (error) throw error
-      remote = (data as Row[]).map(toEntry)
+      remote = ((data ?? []) as Row[]).map(toEntry)
       emit()
     } catch (err) {
       if (!active || storageScopeUserId() !== userId) return
@@ -346,13 +347,13 @@ export function subscribeScoutEntries(
     }
   }
 
-  // Anything queued from an earlier offline session goes out now.
-  flushOutbox().then(({ pending }) => {
-    if (pending === 0) load()
-  })
-
   emit()
-  load()
+  void load()
+  if (pendingCount() > 0) {
+    void flushOutbox().then(({ pending }) => {
+      if (active && pending === 0) return load()
+    })
+  }
 
   const teamId = storageScopeTeamId()
   const filter = teamId ? { filter: `team_id=eq.${teamId}` } : {}

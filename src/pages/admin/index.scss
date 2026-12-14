@@ -3,7 +3,7 @@
   background: var(--color-bg);
 }
 
-.section-card {
+.admin-page .section-card {
   background: var(--color-card-bg);
   border-radius: var(--radius-panel);
   padding: 20px;
@@ -11,7 +11,7 @@
   box-shadow: 0 2px 8px var(--color-shadow);
 }
 
-.section-title {
+.admin-page .section-title {
   display: block;
   font-size: var(--type-headline);
   font-weight: 700;
@@ -19,11 +19,11 @@
   margin-bottom: 16px;
 }
 
-.field-row {
+.admin-page .field-row {
   margin-bottom: 16px;
 }
 
-.field-label {
+.admin-page .field-label {
   display: block;
   font-size: var(--type-body);
   font-weight: 700;
@@ -31,7 +31,7 @@
   margin-bottom: 8px;
 }
 
-.field-input {
+.admin-page .field-input {
   background: var(--color-input-bg);
   color: var(--color-text);
   border-radius: 10px;
@@ -117,7 +117,7 @@
   gap: 8px;
 }
 
-.chip {
+.admin-page .chip {
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--color-input-bg);
@@ -133,7 +133,7 @@
   }
 }
 
-.empty-state {
+.admin-page .empty-state {
   text-align: center;
   color: var(--color-text-faint);
   font-size: var(--type-body);
@@ -147,7 +147,7 @@
 
 .member-protection { display: block; margin-top: 12px; padding: 9px 11px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface-subtle); color: var(--color-text-muted); font-size: var(--type-compact); line-height: 1.4; overflow-wrap: anywhere; }
 
-.chip.primary {
+.admin-page .chip.primary {
   background: var(--color-primary);
   color: var(--color-primary-contrast);
   font-weight: bold;

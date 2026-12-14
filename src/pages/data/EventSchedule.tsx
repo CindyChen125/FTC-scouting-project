@@ -41,12 +41,14 @@ export default function EventSchedule({ imported, loading, cached }: {
             onChange={({ detail }) => {
               const choice = roster[Number(detail.value)]
               if (choice) setSelectedTeam(choice)
-            }}>
+            }}
+          >
             <Button className='browser-control schedule-roster'>{t('Event roster')} ({roster.length}) ▾</Button>
           </Picker>
         )}
         <Input className='search-input' type='number' value={team} placeholder={t('Search by team #')}
-          onInput={({ detail }) => setSelectedTeam(detail.value.replace(/\D/g, ''))} />
+          onInput={({ detail }) => setSelectedTeam(detail.value.replace(/\D/g, ''))}
+        />
       </View>
       {team && selectedMatches.length > 0 && (
         <View className='schedule-next'>

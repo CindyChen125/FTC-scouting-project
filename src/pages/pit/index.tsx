@@ -54,6 +54,7 @@ export default function PitScouting() {
   useLanguage()
   const explicitEvent = useRef(false)
   const eventLocked = useRef(false)
+  const edited = useRef(false)
   const { userId, profile } = useAuth()
   const { activeEvent, offline: activeEventOffline } = useActiveEvent()
   const scoutName = profile ? profileLabel(profile) : ''
@@ -67,6 +68,7 @@ export default function PitScouting() {
   useEffect(() => {
     let active = true
     setPhotoUrls([])
+    setPhotoError('')
     const paths = data.photoPaths ?? (data.photoPath ? [data.photoPath] : [])
     Promise.all(paths.map((path) => robotPhotoUrl(path))).then((urls) => {
       if (active) setPhotoUrls(urls)
@@ -102,6 +104,7 @@ export default function PitScouting() {
     if (!userId) return
     const team = teamNumber.trim()
     if (!team) return
+    edited.current = false
     const local =
       Taro.getStorageSync(pitBackupKey(userId, eventCode, team)) ||
       Taro.getStorageSync(pitEntryStorageKey(userId, eventCode, team))
@@ -112,7 +115,7 @@ export default function PitScouting() {
     applyLoaded({})
     let cancelled = false
     fetchPitEntry(userId, eventCode, team).then((remote) => {
-      if (!cancelled && remote) applyLoaded(remote)
+      if (!cancelled && !edited.current && remote) applyLoaded(remote)
     })
     return () => {
       cancelled = true
@@ -139,7 +142,11 @@ export default function PitScouting() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data])
 
-  const patch = (p: Partial<PitData>) => setData((prev) => ({ ...prev, ...p }))
+  const updateData = (update: (current: PitData) => PitData) => {
+    edited.current = true
+    setData(update)
+  }
+  const patch = (changes: Partial<PitData>) => updateData((previous) => ({ ...previous, ...changes }))
 
   const formStarted = !!teamNumber.trim() || JSON.stringify(data) !== JSON.stringify(emptyPitData())
   useEffect(() => {
@@ -148,7 +155,7 @@ export default function PitScouting() {
   }, [activeEvent.code, formStarted])
 
   const toggleAuto = (action: AutoAction) =>
-    setData((prev) => ({
+    updateData((prev) => ({
       ...prev,
       autoActions: prev.autoActions.includes(action)
         ? prev.autoActions.filter((a) => a !== action)
@@ -241,7 +248,8 @@ export default function PitScouting() {
                   event.stopPropagation()
                   const paths = data.photoPaths ?? (data.photoPath ? [data.photoPath] : [])
                   patch({ photoPaths: paths.filter((_, pathIndex) => pathIndex !== index), photoPath: undefined })
-                }}><View className='photo-remove__mark' /></Button>
+                }}
+                ><View className='photo-remove__mark' /></Button>
             </View>)}
             <Button className={`photo-upload ${photoUrls.length ? 'photo-upload--compact' : ''}`} disabled={!userId || photoBusy} loading={photoBusy} onClick={async () => {
               if (!userId || photoBusy) return
@@ -254,7 +262,8 @@ export default function PitScouting() {
               } catch (error) {
                 setPhotoError(error instanceof Error ? error.message : 'Photo upload cancelled or unavailable.')
               } finally { setPhotoBusy(false) }
-            }}>
+            }}
+            >
               <View className='photo-upload__icon-wrap'><View className='photo-upload__camera' /></View>
               <Text className='photo-upload__title'>{t('上传机器人照片 Upload a robot photo')}</Text>
               <Text className='photo-upload__hint'>{t('点击此处上传 Click here to upload')}</Text>
