@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx'
 import { translate as t, dateTime } from '../i18n'
-import { displayUserName, MatchScoutEntry, normalizeMatchId } from '../types/scouting'
+import { displayUserName, matchDisplayLabel, MatchScoutEntry } from '../types/scouting'
 import { gameForEntry } from '../games'
 import {
   PitEntry,
@@ -38,10 +38,11 @@ export function exportEntriesToExcel(
   entries: MatchScoutEntry[],
   eventName: string,
   // user id -> display name, so a renamed scout exports under their current name
-  names: Record<string, string> = {}
+  names: Record<string, string> = {},
+  practiceMatches?: ReadonlySet<string>
 ) {
   const rows = entries.map((e) => ({
-    'Match ID': normalizeMatchId(e.matchId),
+    'Match ID': matchDisplayLabel(e.matchId, practiceMatches),
     'Team #': e.teamNumber,
     'Alliance': t(e.alliance === 'red' ? 'Red' : 'Blue'),
     'Scout': displayUserName((e.scoutedBy && names[e.scoutedBy]) || e.scoutName || ''),

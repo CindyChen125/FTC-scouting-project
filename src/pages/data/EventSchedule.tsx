@@ -1,19 +1,34 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Input, Text, View } from '@tarojs/components'
 import { useReachBottom } from '@tarojs/taro'
 import { translate as t } from '../../i18n'
 import { compareScheduledMatches, ImportedEvent, ScheduledMatch, STATIONS } from '../../data/ftcScout'
+import { isPracticeMatchId, MatchScoutEntry, matchDisplayLabel } from '../../types/scouting'
 import TeamSelect from './TeamSelect'
 
 const pageSize = 16
 
-export default function EventSchedule({ imported, loading }: {
+export default function EventSchedule({ imported, loading, entries, legacyPracticeMatches }: {
   imported?: ImportedEvent
   loading: boolean
+  entries: MatchScoutEntry[]
+  legacyPracticeMatches: ReadonlySet<string>
 }) {
   const [team, setTeam] = useState('')
   const [limit, setLimit] = useState(pageSize)
   const moreMatches = useRef<HTMLElement | null>(null)
+  const practices = useMemo(() => {
+    const groups = new Map<string, { red: Set<string>; blue: Set<string> }>()
+    for (const entry of entries) {
+      const label = matchDisplayLabel(entry.matchId, legacyPracticeMatches)
+      if (!isPracticeMatchId(label)) continue
+      const teams = groups.get(label) ?? { red: new Set<string>(), blue: new Set<string>() }
+      teams[entry.alliance].add(entry.teamNumber)
+      groups.set(label, teams)
+    }
+    return [...groups].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  }, [entries, legacyPracticeMatches])
+  const selectedPractices = practices.filter(([, teams]) => !team || teams.red.has(team) || teams.blue.has(team))
   const roster = imported?.teams ?? []
   const matches = [...(imported?.matches ?? [])].sort(compareScheduledMatches)
   const selectedMatches = team ? matches.filter((match) => Object.values(match.teams).includes(team)) : matches
@@ -55,13 +70,13 @@ export default function EventSchedule({ imported, loading }: {
 
   return (
     <>
-      {(roster.length > 0 || matches.length > 0) && (
+      {(roster.length > 0 || matches.length > 0 || practices.length > 0) && (
         <View className='browser-controls'>
           {roster.length > 0 && (
             <TeamSelect label={`${t('Event roster')} (${roster.length})`} value={team} onChange={setSelectedTeam}
               options={roster.map((number) => ({ number, title: t('teamNumber', { number }) }))} />
           )}
-          {matches.length > 0 && (
+          {(matches.length > 0 || practices.length > 0) && (
             <Input className='search-input' type='number' value={team} placeholder={t('Search by team #')}
               aria-label={t('Search by team #')} onInput={({ detail }) => setSelectedTeam(detail.value.replace(/\D/g, ''))} />
           )}
@@ -74,8 +89,23 @@ export default function EventSchedule({ imported, loading }: {
         </View>
       )}
 
+      {selectedPractices.length > 0 && (
+        <View className='browser-list practice-schedule' aria-label={t('Practice matches')}>
+          <Text className='schedule-match-title'>{t('Practice matches')}</Text>
+          {selectedPractices.map(([label, teams]) => (
+            <View className='schedule-match' key={label}>
+              <Text className='schedule-match-title'>{label}</Text>
+              <View className='schedule-alliances'>
+                <Text>{t('Red')} {[...teams.red].join(' / ') || '—'}</Text>
+                <Text>{t('Blue')} {[...teams.blue].join(' / ') || '—'}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
       {selectedMatches.length > 0 ? (
-        <View className='browser-list'>
+        <View className='browser-list' aria-label={t('Official schedule')}>
+          {selectedPractices.length > 0 && <Text className='schedule-match-title'>{t('Official schedule')}</Text>}
           {selectedMatches.slice(0, limit).map((match) => (
             <View className='schedule-match' key={match.number}>
               {matchLine(match)}

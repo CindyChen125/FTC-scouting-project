@@ -20,6 +20,7 @@ const entries = [
     teleop: { cellPollen: 0, cellNectar: 0, allianceTips: 0, noteTags: [], noteText: '' },
     endgame: { flowerPollen: 0, flowerNectar: 0, park: false } }
 ]
+let practiceMatches = new Set()
 const components = Object.fromEntries(['View', 'Text'].map((name) => [name, (props) => h(name === 'View' ? 'div' : 'span',
   { className: props.className, style: props.style, onClick: props.onClick }, props.children)]))
 const originalLoad = Module._load
@@ -30,6 +31,9 @@ Module._load = function (request, parent, ...args) {
   if (request.endsWith('LanguageContext')) return { useLanguage: () => ({ t: (key) => key, language: 'en' }) }
   if (request.endsWith('/data/events')) return { CURRENT_SEASON: 2026,
     findEvent: (code) => ({ code, season: 2026 }), entryEventCode: (entry) => entry.eventCode }
+  if (request.endsWith('/data/usePracticeMatches')) return {
+    usePracticeMatches: () => ({ ids: practiceMatches, status: 'ready' })
+  }
   if (request.endsWith('/data/ftcScout')) return { readImportedEvents: () => [], syncImportedEvents: async () => [] }
   if (request.endsWith('supabase/scouting')) return { subscribeScoutEntries: (_userId, callback) => { callback(entries); return () => {} } }
   if (request.endsWith('supabase/pit')) return { subscribePitEntries: (_userId, callback) => { callback([]); return () => {} } }
@@ -52,7 +56,15 @@ async function main() {
   assert(document.querySelector('.strategy-scout-table').textContent.includes('#456'), 'planned-team comparison includes second robot')
   await React.act(async () => root.render(h(Panel, { details, robots: initialRobots(), selectedId: 'blue1' })))
   assert(document.querySelector('.strategy-scout-selected').textContent.includes('No scouting data available'), 'missing team data is explicit')
+  practiceMatches = new Set(['Q1'])
+  await React.act(async () => root.render(h(Panel, { details, robots: initialRobots(), selectedId: 'red1' })))
+  assert(document.querySelector('.strategy-scout-selected').textContent.includes('No scouting data available'),
+    'practice matches are excluded from strategy stats and rankings')
+  practiceMatches = new Set()
+  await React.act(async () => root.render(h(Panel, { details, robots: initialRobots(), selectedId: 'red1' })))
+  assert(document.querySelector('.strategy-scout-selected').textContent.includes('Good hive accuracy'),
+    'restoring the match includes its scouting data again')
   await React.act(async () => root.unmount())
-  console.log('Passed: selected-team stats, notes, comparison, and explicit no-data state.')
+  console.log('Passed: selected-team stats, notes, comparison, no-data state, and practice match exclusion and restoration.')
 }
 main().catch((error) => { console.error(error); process.exitCode = 1 })

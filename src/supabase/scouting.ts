@@ -308,7 +308,7 @@ function localEntries(userId: string | null): MatchScoutEntry[] {
 
 // Remote rows win over local copies of the same entry (another scout may have
 // edited it), except while an entry is still queued — then ours is newer.
-function mergeEntries(remote: MatchScoutEntry[], userId: string | null): MatchScoutEntry[] {
+function mergeEntries(remote: MatchScoutEntry[], userId: string | null, loaded: boolean): MatchScoutEntry[] {
   const byKey = new Map<string, MatchScoutEntry>()
   const keyOf = (entry: MatchScoutEntry) => identityKey({ ...entry, eventCode: entryEventCode(entry) })
   const matchKeyOf = (entry: MatchScoutEntry) => keyOf({ ...entry, matchId: normalizeMatchId(entry.matchId) })
@@ -334,7 +334,10 @@ function mergeEntries(remote: MatchScoutEntry[], userId: string | null): MatchSc
   }
   for (const entry of latestByTarget.values()) pendingMoves.delete(keyOf(entry))
   for (const entry of localEntries(userId)) {
-    if (pendingMoves.has(keyOf(entry)) || (remoteTimes.get(matchKeyOf(entry)) ?? 0) >= entry.updatedAt) continue
+    if (pendingMoves.has(keyOf(entry))) continue
+    const remoteTime = remoteTimes.get(matchKeyOf(entry))
+    if (loaded && remoteTime === undefined && !entry.pendingSyncOperation) continue
+    if ((remoteTime ?? 0) >= entry.updatedAt) continue
     byKey.set(keyOf(entry), entry)
   }
   for (const entry of remote) {
@@ -359,10 +362,11 @@ export function subscribeScoutEntries(
 ) {
   if (!userId) return () => {}
   let remote: MatchScoutEntry[] = []
+  let loaded = false
   let active = true
 
   const emit = () => {
-    if (active && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId))
+    if (active && storageScopeUserId() === userId) onChange(mergeEntries(remote, userId, loaded))
   }
 
   const load = async () => {
@@ -376,6 +380,7 @@ export function subscribeScoutEntries(
       if (!active || storageScopeUserId() !== userId) return
       if (error) throw error
       remote = ((data ?? []) as Row[]).map(toEntry)
+      loaded = true
       emit()
     } catch (err) {
       if (!active || storageScopeUserId() !== userId) return

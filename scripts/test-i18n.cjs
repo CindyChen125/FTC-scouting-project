@@ -16,7 +16,9 @@ const h = React.createElement
 const storage = new Map()
 const user = { userId: 'test-user', username: 'Scout', displayName: 'Red', role: 'admin', isActive: true }
 let route = {}
+let importedEvent
 let entries = []
+const practiceMatches = new Set()
 let pits = []
 let exportedRows
 let fetchScoutEntryCalls = 0
@@ -39,6 +41,8 @@ const taro = {
   removeStorageSync: (key) => storage.delete(key),
   setNavigationBarTitle: async () => {},
   navigateTo: async ({ url }) => { lastNavigateUrl = url },
+  redirectTo: async ({ url }) => { route = Object.fromEntries(new URL(url, 'http://localhost').searchParams) },
+  useReachBottom: () => {},
   pageScrollTo: async () => {},
   showToast: async (options) => { toastCalls.push(options) },
   showModal: async () => { showModalCalls += 1; throw new Error('Taro.showModal should not be used') },
@@ -76,8 +80,20 @@ const mocks = {
     offline: false,
     refresh: async () => {}
   }) },
-  'ftcScout': { readImportedEvents: () => [], findImportedEvent: () => undefined, syncImportedEvents: async () => [],
+  'ftcScout': { readImportedEvents: () => [], findImportedEvent: () => importedEvent, syncImportedEvents: async () => [],
+    compareScheduledMatches: (a, b) => a.number - b.number,
     STATIONS: ['Red 1', 'Red 2', 'Blue 1', 'Blue 2'] },
+  'usePracticeMatches': {
+    usePracticeMatches: () => ({ ids: practiceMatches, status: 'ready' }),
+    moveScoutMatch: async (eventCode, matchId) => {
+      assert.equal(eventCode, entry.eventCode)
+      const canonical = normalizeMatchId(matchId)
+      const destination = (canonical.startsWith('Q') ? 'P' : 'Q') + canonical.slice(1)
+      entries = entries.map((saved) => saved.eventCode === eventCode && normalizeMatchId(saved.matchId) === canonical
+        ? { ...saved, matchId: destination } : saved)
+      return destination
+    }
+  },
   'scouting': {
     fetchScoutEntry: async (...args) => { fetchScoutEntryCalls += 1; fetchScoutEntryArgs = args; return fetchScoutEntryResult },
     submitScoutEntry: async (entry, operation) => { submitScoutEntryCalls += 1; submittedEntry = entry; submittedOperation = operation; return submitOutcome },
@@ -107,7 +123,7 @@ const originalLoad = Module._load
 Module._load = function (request, parent, ...args) {
   if (mocks[request]) return mocks[request]
   const name = path.basename(request)
-  if (/AuthContext|ThemeContext|ActiveEventContext|ftcScout$|supabase\/(scouting|pit|admin|platformAdmin|photos)$/.test(request) && mocks[name]) return mocks[name]
+  if (/AuthContext|ThemeContext|ActiveEventContext|usePracticeMatches$|ftcScout$|supabase\/(scouting|pit|admin|platformAdmin|photos)$/.test(request) && mocks[name]) return mocks[name]
   return originalLoad.call(this, request, parent, ...args)
 }
 for (const extension of ['.ts', '.tsx']) require.extensions[extension] = (module, filename) => {
@@ -119,7 +135,7 @@ require.extensions['.scss'] = () => {}
 const { translate: t, setCurrentLanguage } = require('../src/i18n')
 const { LanguageProvider, useLanguage } = require('../src/i18n/LanguageContext')
 const SyncStatus = require('../src/components/SyncStatus').default
-const { NOTE_OPTIONS, noteTagId, noteTagLabel, emptyAuto, emptyTeleop, emptyEndgame, scoutBackupKey, foulCategoryFor } = require('../src/types/scouting')
+const { NOTE_OPTIONS, noteTagId, noteTagLabel, emptyAuto, emptyTeleop, emptyEndgame, scoutBackupKey, foulCategoryFor, normalizeMatchId } = require('../src/types/scouting')
 const { pitBackupKey } = require('../src/types/pit')
 const { createOutbox, outboxKey } = require('../src/supabase/outbox')
 const { setStorageScope } = require('../src/data/storageScope')
@@ -420,6 +436,57 @@ async function main() {
   })
   assert.equal(mountPoint.querySelectorAll('.browser-group').length, 1, 'Padded IDs share a match group')
   assert(mountPoint.querySelector('.browser-group').textContent.startsWith('Q1'))
+  entries = [{ ...entry, matchId: 'Q1' }, { ...entry, matchId: 'Q01', teamNumber: '418' },
+    { ...entry, matchId: 'Q10', teamNumber: '419' }]
+  route = { eventCode: entry.eventCode, matchId: 'Q1', teamNumber: entry.teamNumber }
+  const EntryDetail = require('../src/pages/entry/index').default
+  const CurrentData = require('../src/pages/data/index').default
+  await mount(EntryDetail)
+  await flush(() => mountPoint.querySelector('.practice-btn').click())
+  await flush(() => mountPoint.querySelector('.confirm-dialog-confirm').click())
+  await mount(EntryDetail)
+  assert(mountPoint.querySelector('.practice-status').textContent.includes('Excluded from rankings'))
+  assert(mountPoint.querySelector('.detail-title').textContent.startsWith('P1'))
+
+  await mount(CurrentData)
+  assert.equal(mountPoint.querySelectorAll('.browser-observation').length, 3, 'Practice records remain in scouting data')
+  await flush(() => [...mountPoint.querySelectorAll('.browser-control')].find((button) => button.textContent === 'By match').click())
+  const practiceSearch = mountPoint.querySelector('.search-input')
+  await flush(() => {
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(practiceSearch, 'P01')
+    practiceSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+  assert.equal(mountPoint.querySelectorAll('.browser-group').length, 1, 'Search recognizes the displayed practice match ID')
+  assert(mountPoint.querySelector('.browser-group').textContent.startsWith('P1'))
+  await flush(() => [...mountPoint.querySelectorAll('.browser-control')].find((button) => button.textContent === 'Export to Excel').click())
+  assert.deepEqual(exportedRows.map((row) => row['Match ID']), ['P1', 'P1'])
+  importedEvent = {
+    matches: [{ number: 1001, level: 'qual', label: 'Q1', teams: { 'Red 1': '419' }, started: false }],
+    teams: ['419']
+  }
+  await mount(CurrentData)
+  await flush(() => [...mountPoint.querySelectorAll('.tab-item')].find((tab) => tab.textContent === 'Schedule').click())
+  assert.deepEqual([...mountPoint.querySelectorAll('.schedule-match .schedule-match-title')].map((el) => el.textContent),
+    ['P1', 'Q1'], 'Schedule lists practice and qualification matches separately')
+  importedEvent = undefined
+  entries.push({ ...entry, matchId: 'Q1', teamNumber: '420' })
+  await mount(CurrentData)
+  const openRankings = () => [...mountPoint.querySelectorAll('.tab-item')].find((tab) => tab.textContent === 'Rankings').click()
+  await flush(openRankings)
+  assert.equal(mountPoint.querySelectorAll('.team-composite-rank').length, 2, 'Q1 qualifies while P1 is excluded')
+  assert(mountPoint.textContent.includes('420'))
+  entries = entries.filter((saved) => saved.teamNumber !== '420')
+
+  await mount(EntryDetail)
+  assert.equal(mountPoint.querySelector('.practice-btn').textContent, 'Include in rankings')
+  await flush(() => mountPoint.querySelector('.practice-btn').click())
+  await flush(() => mountPoint.querySelector('.confirm-dialog-confirm').click())
+  await mount(EntryDetail)
+  assert(mountPoint.querySelector('.detail-title').textContent.startsWith('Q1'))
+  await mount(CurrentData)
+  await flush(openRankings)
+  assert.equal(mountPoint.querySelectorAll('.team-composite-rank').length, 3, 'Restoring the match includes its teams again')
+
   // Editing a selected row carries its complete identity through navigation,
   // loads that exact observation, and submits an update that preserves author.
   fetchScoutEntryResult = {
