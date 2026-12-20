@@ -5,7 +5,7 @@ import { translate as t } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
 import RangeSlider from '../../components/RangeSlider'
-import { BiobuzzEntry, displayUserName, MatchScoutEntry } from '../../types/scouting'
+import { BiobuzzEntry, displayUserName, isPracticeMatchId, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
 import { subscribeScoutEntries, pendingCount } from '../../supabase/scouting'
 import { subscribePitEntries } from '../../supabase/pit'
 import {
@@ -29,6 +29,7 @@ import { findImportedEvent, readImportedEvents, refreshEventImportIfStale, syncI
 import { readViewedEventCode, writeViewedEventCode } from '../../data/selectedEvent'
 import { readScopedStorage, writeScopedStorage } from '../../data/storageScope'
 import { useActiveEvent } from '../../data/ActiveEventContext'
+import { usePracticeMatches } from '../../data/usePracticeMatches'
 import { officialOpr } from '../../utils/officialOpr'
 import EventSchedule from './EventSchedule'
 import ScoutingBrowser from './ScoutingBrowser'
@@ -108,6 +109,7 @@ export default function CurrentData() {
       clearInterval(timer)
     }
   }, [eventCode, eventName, ftcScoutCode, season, userId, mainTab])
+  const { ids: practiceMatches, status: practiceStatus } = usePracticeMatches(userId, eventCode)
   const opr = useMemo(() => officialOpr(importedEvent?.matches ?? []), [importedEvent])
   const [comparison, setComparison] = useState({ eventCode: '', left: '', right: '' })
   const [partnerTeam, setPartnerTeam] = useState({ eventCode: '', number: '' })
@@ -191,6 +193,11 @@ export default function CurrentData() {
     [entries, eventCode]
   )
 
+  const rankedEntries = useMemo(
+    () => eventEntries.filter((entry) => !isPracticeMatchId(entry.matchId) && !practiceMatches.has(normalizeMatchId(entry.matchId))),
+    [eventEntries, practiceMatches]
+  )
+
   const eventPitEntries = useMemo(
     () =>
       pitEntries
@@ -218,13 +225,13 @@ export default function CurrentData() {
     () =>
       selectedEvent.results
         ? decodeRows(selectedEvent.results.teams)
-        : biobuzzRows(eventEntries as BiobuzzEntry[]).map((row) => ({
+        : biobuzzRows(rankedEntries as BiobuzzEntry[]).map((row) => ({
           ...row,
           raw: { ...row.raw, ...(opr.has(row.number) ? { officialOpr: opr.get(row.number)! } : {}) }
         })),
     // Row summaries are translated when constructed; refresh them on language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedEvent, eventEntries, opr, language]
+    [selectedEvent, rankedEntries, opr, language]
   )
 
   const rankedTeams = useMemo(() => {
@@ -287,14 +294,19 @@ export default function CurrentData() {
             {syncError && (
               <Text className='sync-error'>{t('Showing saved data.')}{queued > 0 ? ` ${t('queuedEntries', { count: queued })}` : ''}</Text>
             )}
-            <ScoutingBrowser key={`${userId}:${eventCode}`} entries={eventEntries} eventName={selectedEvent.name} names={names} />
+            <ScoutingBrowser key={`${userId}:${eventCode}`} entries={eventEntries} eventName={selectedEvent.name} names={names}
+              practiceMatches={practiceMatches} />
           </>
         )}
 
-        {mainTab === 'schedule' && <EventSchedule key={`${userId}:${eventCode}`} imported={importedEvent} loading={scheduleLoading} />}
+        {mainTab === 'schedule' && <EventSchedule key={`${userId}:${eventCode}`} imported={importedEvent} loading={scheduleLoading}
+          entries={eventEntries} legacyPracticeMatches={practiceMatches} />}
 
         {mainTab === 'rankings' && (
           <>
+            {!selectedEvent.results && practiceStatus === 'error' && (
+              <Text className='sync-error'>{t('Could not refresh practice matches. Rankings may be out of date.')}</Text>
+            )}
             {selectedEvent.season === CURRENT_SEASON && rankRows.length > 1 && (() => {
               const own = partnerTeam.eventCode === eventCode ? rankRows.find((row) => row.number === partnerTeam.number) : undefined
               const dimensions = ['hive', 'auto', 'flowers', 'park']

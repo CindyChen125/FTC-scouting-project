@@ -19,6 +19,7 @@ import {
   scoutEntryStorageKey,
   scoutBackupKey,
   displayUserName,
+  isPracticeMatchId,
   normalizeMatchId,
   profileLabel,
   NOTE_OPTIONS,
@@ -191,7 +192,10 @@ export default function Index() {
         setEventCode(code)
       }
     }
-    if (options?.matchId) setMatchId(decodeURIComponent(options.matchId))
+    if (options?.matchId) {
+      const requestedMatchId = decodeURIComponent(options.matchId)
+      setMatchId(options.mode === 'edit' ? requestedMatchId : requestedMatchId.replace(/^P(?=\d+$)/i, 'Q'))
+    }
     if (options?.teamNumber) setTeamNumber(decodeURIComponent(options.teamNumber))
     if (options?.mode === 'edit') {
       setEditMode(true)
@@ -215,6 +219,8 @@ export default function Index() {
   const targetObservationKey = editMode ? (editTarget?.observationKey ?? '') : (userId ?? '')
   const loadEventCode = editMode ? (editTarget?.eventCode ?? '') : eventCode
   const canonicalMatchId = normalizeMatchId(matchId)
+  const matchPrefix = editTarget && isPracticeMatchId(editTarget.matchId) ? 'P' : 'Q'
+  const matchNumber = matchId.replace(/^[QP]/i, '')
   const loadMatchId = editMode ? (editTarget?.matchId ?? '') : canonicalMatchId
   const loadTeamNumber = editMode ? (editTarget?.teamNumber ?? '') : teamNumber
   const identity = `${userId}:${loadEventCode}:${loadMatchId}:${loadTeamNumber}:${editMode ? 'edit' : 'new'}:${targetObservationKey}`
@@ -364,7 +370,7 @@ export default function Index() {
       Taro.showToast({ title: t(loadError), icon: 'none' })
       return
     }
-    if (!matchId || !teamNumber) {
+    if (!matchNumber || !teamNumber) {
       Taro.showToast({ title: t("请先填写场次和队号 Enter Match ID and Team #"), icon: 'none' })
       return
     }
@@ -502,7 +508,7 @@ export default function Index() {
   const patchTeleop = (patch: Partial<TeleopData>) => setTeleop((prev) => ({ ...prev, ...patch }))
   const patchEndgame = (patch: Partial<EndgameData>) => setEndgame((prev) => ({ ...prev, ...patch }))
 
-  const submitDisabled = submitting || confirmationOpen || !matchId || !teamNumber || loadedIdentity !== identity || !!loadError
+  const submitDisabled = submitting || confirmationOpen || !matchNumber || !teamNumber || loadedIdentity !== identity || !!loadError
   const nextDisabled = submitting || confirmationOpen || (!!matchId && hasObservation && (!teamNumber || loadedIdentity !== identity || syncFailure?.kind === 'storage'))
   const advanceMatch = () => {
     if (nextDisabled) return
@@ -519,7 +525,7 @@ export default function Index() {
       setSyncState(null)
       setSyncFailure(undefined)
     }
-    setMatchId(`Q${Number.isSafeInteger(number) ? number + 1 : 1}`)
+    setMatchId(`${matchPrefix}${matchNumber && Number.isSafeInteger(number) ? number + 1 : 1}`)
     void Taro.pageScrollTo({ scrollTop: 0, duration: 160 })
   }
 
@@ -535,11 +541,11 @@ export default function Index() {
         )}
         <View className='two-col'>
           <TextField
-            label={t("比赛场次 Match #")}
-            value={matchId.replace(/^Q/i, '')}
+            label={t(matchPrefix === 'P' ? 'Practice Match #' : 'Qualification Match #')}
+            value={matchNumber}
             onChange={(value) => {
               const number = value.replace(/\D/g, '')
-              setMatchId(number ? `Q${number}` : '')
+              setMatchId(number ? matchPrefix + number : '')
             }}
           />
           <TextField

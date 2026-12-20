@@ -6,13 +6,14 @@ import { useLanguage } from '../../i18n/LanguageContext'
 import { FieldRobot, RobotId } from '../../strategy/fieldGeometry'
 import { StrategyDetails } from '../../strategy/strategyRecord'
 import { buildEventScoutingInsights, TeamScoutingInsight } from '../../strategy/scoutingInsights'
-import { MatchScoutEntry, noteTagLabel } from '../../types/scouting'
+import { isPracticeMatchId, MatchScoutEntry, normalizeMatchId, noteTagLabel } from '../../types/scouting'
 import { PitEntry, BALL_OPTIONS, DRIVETRAIN_OPTIONS, ROLE_OPTIONS,
   optionLabel, formatPitAuto, formatColorSort } from '../../types/pit'
 import { subscribeScoutEntries } from '../../supabase/scouting'
 import { subscribePitEntries } from '../../supabase/pit'
 import { readImportedEvents, syncImportedEvents } from '../../data/ftcScout'
 import { findEvent } from '../../data/events'
+import { usePracticeMatches } from '../../data/usePracticeMatches'
 import { officialOpr } from '../../utils/officialOpr'
 import { modelForSeason } from '../../utils/ranking'
 
@@ -47,6 +48,7 @@ export default function StrategyScoutingPanel({ details, robots, selectedId }: P
   }, [userId])
 
   const eventCode = details.eventCode.trim().toUpperCase()
+  const { ids: practiceMatches, status: practiceStatus } = usePracticeMatches(userId, eventCode)
   const robotNumber = (id: RobotId) => {
     const robot = robots.find((item) => item.id === id)
     const fallback = id.startsWith('red') ? details.redTeams[id.endsWith('1') ? 0 : 1] : details.blueTeams[id.endsWith('1') ? 0 : 1]
@@ -61,9 +63,10 @@ export default function StrategyScoutingPanel({ details, robots, selectedId }: P
     const baseModel = modelForSeason(findEvent(eventCode).season)
     let stored: Record<string, number> = {}
     try { stored = Taro.getStorageSync?.(baseModel.storageKey) || {} } catch { /* use shared defaults */ }
-    return buildEventScoutingInsights(eventCode, entries, pitEntries, opr,
+    const rankedEntries = entries.filter((entry) => !isPracticeMatchId(entry.matchId) && !practiceMatches.has(normalizeMatchId(entry.matchId)))
+    return buildEventScoutingInsights(eventCode, rankedEntries, pitEntries, opr,
       { ...baseModel.defaultWeights, ...stored })
-  }, [eventCode, entries, pitEntries, opr])
+  }, [eventCode, entries, pitEntries, opr, practiceMatches])
   const selectedNumber = robotNumber(selectedId)
   const selected = selectedNumber ? insights.teams.get(selectedNumber) : undefined
   const selectedRobot = robots.find((robot) => robot.id === selectedId)!
@@ -89,7 +92,7 @@ export default function StrategyScoutingPanel({ details, robots, selectedId }: P
   return <View className='strategy-scouting-panel'>
     <Text className='strategy-panel-title'>{t('侦察数据 Scouting insights')}</Text>
     <Text className='strategy-help'>{t('赛事 Event')}: {eventCode || '—'} · {t('仅显示此赛事的数据 Only this event is included')}</Text>
-    {syncError && <Text className='strategy-scout-warning'>{t('侦察数据更新失败；可能显示缓存记录。 Scouting refresh failed; cached records may be shown.')}</Text>}
+    {(syncError || practiceStatus === 'error') && <Text className='strategy-scout-warning'>{t('侦察数据更新失败；可能显示缓存记录。 Scouting refresh failed; cached records may be shown.')}</Text>}
     <View className='strategy-scout-selected'>
       <Text className='strategy-scout-team-title'>{selectedRobot.number || selectedRobot.id.toUpperCase()}{selectedNumber ? ` · #${selectedNumber}` : ''}</Text>
       {!selectedNumber && <Text className='strategy-help'>{t('输入数字队号以查看侦察数据 Enter a numeric team number to see scouting data')}</Text>}

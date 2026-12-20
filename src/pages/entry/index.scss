@@ -119,3 +119,41 @@
   .detail-label { flex-shrink: 1; }
   .detail-value { text-align: left; }
 }
+
+.practice-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-top: 12px;
+}
+
+.practice-status {
+  color: var(--color-text-muted);
+  font-size: var(--type-compact);
+}
+
+.entry-detail-page .practice-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 16px;
+  border: 0;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  line-height: 1.2;
+  text-align: center;
+  opacity: 1;
+
+  &::after {
+    border: 0;
+  }
+
+  &:not([disabled]):active {
+    background: var(--color-primary-active);
+    color: var(--color-primary-contrast);
+  }
+}

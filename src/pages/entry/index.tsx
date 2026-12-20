@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { View, Text } from '@tarojs/components'
+import { View, Text, Button } from '@tarojs/components'
 import Taro, { useLoad } from '@tarojs/taro'
 import { translate as t, dateTime } from '../../i18n'
 import { useLanguage } from '../../i18n/LanguageContext'
 import AppHeader from '../../components/AppHeader'
-import { displayUserName, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { displayUserName, isPracticeMatchId, matchDisplayLabel, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
 import { subscribeScoutEntry } from '../../supabase/scouting'
 import { useAuth } from '../../auth/AuthContext'
 import { useScoutNames } from '../../data/useScoutNames'
 import { findEvent, eventLabel, entryEventCode, CURRENT_SEASON } from '../../data/events'
+import { moveScoutMatch, usePracticeMatches } from '../../data/usePracticeMatches'
 import { gameForEntry } from '../../games'
 import './index.scss'
 
@@ -31,6 +33,10 @@ export default function EntryDetail() {
   const [entry, setEntry] = useState<MatchScoutEntry | null>(null)
   const [loaded, setLoaded] = useState(false)
   const names = useScoutNames(userId)
+  const [confirmPractice, setConfirmPractice] = useState<boolean | null>(null)
+  const [savingPractice, setSavingPractice] = useState(false)
+  const practiceEventCode = entry ? entryEventCode(entry) : eventCode
+  const { ids: practiceMatches, status: practiceStatus } = usePracticeMatches(userId, practiceEventCode)
 
   useLoad((options) => {
     if (options?.eventCode) setEventCode(decodeURIComponent(options.eventCode))
@@ -78,6 +84,31 @@ export default function EntryDetail() {
   // Only the current game's form exists, so past seasons' entries are view-only.
   const editable = event.season === CURRENT_SEASON && entry.scoutedBy === userId
   const game = gameForEntry(entry)
+  const legacyPractice = practiceMatches.has(normalizeMatchId(entry.matchId))
+  const isPractice = isPracticeMatchId(entry.matchId) || legacyPractice
+  const practiceAction = isPractice ? t('Include in rankings') : t('Mark as practice')
+  const changePractice = async () => {
+    if (confirmPractice === null || savingPractice || practiceStatus !== 'ready') return
+    setConfirmPractice(null)
+    setSavingPractice(true)
+    try {
+      const destination = await moveScoutMatch(practiceEventCode, entry.matchId)
+      await Taro.redirectTo({
+        url: '/pages/entry/index?' + [
+          ['eventCode', practiceEventCode], ['matchId', destination], ['teamNumber', entry.teamNumber],
+          ['observationKey', entry.observationKey ?? entry.scoutedBy ?? 'legacy']
+        ].map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')
+      })
+    } catch (error) {
+      if ((error as { code?: string })?.code === '23505') {
+        void Taro.showToast({ title: t('The destination match already has scouting records.'), icon: 'none' })
+        return
+      }
+      void Taro.showToast({ title: t('Could not update match status.'), icon: 'none' })
+    } finally {
+      setSavingPractice(false)
+    }
+  }
 
   return (
     <View className='entry-detail-page'>
@@ -86,7 +117,7 @@ export default function EntryDetail() {
       <View className='page-content'>
         <View className='header-card'>
           <View className='detail-header-row'>
-            <Text className='detail-title'>{normalizeMatchId(entry.matchId)} · {t('teamNumber', { number: entry.teamNumber })}</Text>
+            <Text className='detail-title'>{matchDisplayLabel(entry.matchId, practiceMatches)} · {t('teamNumber', { number: entry.teamNumber })}</Text>
             {editable && <View className='edit-btn' onClick={goEdit}>{t("Edit")}</View>}
           </View>
           <Text className={`entry-alliance ${entry.alliance}`}>{t(entry.alliance === 'red' ? 'Red' : 'Blue')}</Text>
@@ -103,6 +134,18 @@ export default function EntryDetail() {
             />
           )}
           <DetailRow label={t("更新时间 Updated")} value={dateTime(entry.updatedAt)} />
+          {!event.results && (
+            <View className='practice-controls'>
+              {isPractice && <Text className='practice-status'>{t('Practice match · Excluded from rankings')}</Text>}
+              {practiceStatus === 'error' && <Text className='practice-status'>{t('Could not load match status.')}</Text>}
+              {userId && !legacyPractice && /^[QP]\d+$/.test(normalizeMatchId(entry.matchId)) && !entry.pendingSyncOperation && (
+                <Button className='edit-btn practice-btn' size='mini' onClick={() => setConfirmPractice(!isPractice)}
+                  disabled={savingPractice || practiceStatus !== 'ready'} loading={savingPractice}>
+                  {practiceAction}
+                </Button>
+              )}
+            </View>
+          )}
         </View>
 
         {game.detailSections(entry).map((section) => (
@@ -119,6 +162,21 @@ export default function EntryDetail() {
           <Text className='detail-notes-block'>{entry.overallNotes || '—'}</Text>
         </View>
       </View>
+      {confirmPractice !== null && (
+        <ConfirmDialog
+          title={confirmPractice ? t('Mark as practice') : t('Include in rankings')}
+          description={confirmPractice
+            ? t('Exclude all scouting records for this match from the event rankings?')
+            : t('Include all scouting records for this match in the event rankings?')}
+          cancelText={t('Cancel')}
+          confirmText={t('Confirm')}
+          onCancel={() => setConfirmPractice(null)}
+          onConfirm={() => {
+            if (practiceStatus === 'ready') void changePractice()
+            else setConfirmPractice(null)
+          }}
+        />
+      )}
     </View>
   )
 }

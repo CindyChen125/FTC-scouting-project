@@ -466,3 +466,7 @@
 .schedule-match-title, .schedule-alliances, .schedule-next { font-size: max(14PX, var(--type-body)); }
 .schedule-alliances { display: flex; flex-wrap: wrap; gap: 2PX 12PX; }
 .schedule-sentinel { height: 1PX; }
+
+.practice-schedule {
+  margin-bottom: 16px;
+}

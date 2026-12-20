@@ -48,7 +48,14 @@ export const profileLabel = (p: Pick<Profile, 'displayName' | 'username'>) =>
 export const displayUserName = (name: string) => name.replace(/^./u, (initial) => initial.toUpperCase())
 
 export const normalizeMatchId = (matchId: string) =>
-  matchId.trim().replace(/^q0*(\d+)$/i, 'Q$1')
+  matchId.trim().replace(/^([pq])0*(\d+)$/i, (_, prefix, number) => prefix.toUpperCase() + number)
+
+export const isPracticeMatchId = (matchId: string) => /^P\d+$/.test(normalizeMatchId(matchId))
+
+export function matchDisplayLabel(matchId: string, practiceMatches?: ReadonlySet<string>) {
+  const id = normalizeMatchId(matchId)
+  return practiceMatches?.has(id) ? id.replace(/^Q(?=\d+$)/, 'P') : id
+}
 
 export interface ObservationIdentity {
   eventCode: string

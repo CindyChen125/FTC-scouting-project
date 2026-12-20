@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import { dateTime, translate as t } from '../../i18n'
-import { displayUserName, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
+import { displayUserName, isPracticeMatchId, matchDisplayLabel, MatchScoutEntry, normalizeMatchId } from '../../types/scouting'
 import { entryEventCode } from '../../data/events'
 import { exportEntriesToExcel } from '../../utils/exportEntries'
 
@@ -11,12 +11,14 @@ const pageSize = 16
 const opposite = { team: 'match', match: 'team' } as const
 const entryKey = (entry: MatchScoutEntry, group: BrowseBy) =>
   group === 'team' ? entry.teamNumber : normalizeMatchId(entry.matchId)
-const label = (group: BrowseBy, key: string) => group === 'team' ? t('teamNumber', { number: key }) : key
+const label = (group: BrowseBy, key: string, practiceMatches: ReadonlySet<string>) =>
+  group === 'team' ? t('teamNumber', { number: key }) : matchDisplayLabel(key, practiceMatches)
 
-export default function ScoutingBrowser({ entries, eventName, names }: {
+export default function ScoutingBrowser({ entries, eventName, names, practiceMatches }: {
   entries: MatchScoutEntry[]
   eventName: string
   names: Record<string, string>
+  practiceMatches: ReadonlySet<string>
 }) {
   const [by, setBy] = useState<BrowseBy>('team')
   const [query, setQuery] = useState('')
@@ -25,17 +27,17 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
   const groups = useMemo(() => {
     const results = new Map<string, MatchScoutEntry[]>()
     const q = (by === 'match' ? normalizeMatchId(query).replace(/^0+(?=\d)/, '') : query.trim()).toLowerCase()
-    const exactMatch = by === 'match' && /^q\d+$/.test(q)
+    const exactMatch = by === 'match' && /^[pq]\d+$/.test(q)
     for (const entry of entries) {
       const key = entryKey(entry, by)
-      const searchable = key.toLowerCase()
-      if (exactMatch ? searchable !== q : !searchable.includes(q)) continue
+      const searchable = by === 'match' ? [key, matchDisplayLabel(key, practiceMatches)] : [key]
+      if (!searchable.some((value) => exactMatch ? value.toLowerCase() === q : value.toLowerCase().includes(q))) continue
       const group = results.get(key)
       if (group) group.push(entry)
       else results.set(key, [entry])
     }
     return [...results].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
-  }, [entries, by, query])
+  }, [entries, by, query, practiceMatches])
 
   const changeMode = (mode: BrowseBy) => {
     setBy(mode)
@@ -73,7 +75,8 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
               <Button className='browser-row' aria-expanded={expanded === key}
                 onClick={() => setExpanded(expanded === key ? '' : key)}
               >
-                <Text>{label(by, key)}</Text>
+                <Text>{label(by, key, practiceMatches)}</Text>
+                {by === 'match' && (isPracticeMatchId(key) || practiceMatches.has(key)) && <Text className='browser-detail'>{t('Practice match')}</Text>}
                 <View className='browser-disclosure-label'>
                   <Text className='browser-detail'>{t('observationCount', { count: group.length })}</Text>
                   <Text className={`browser-disclosure-arrow${expanded === key ? ' disclosure-arrow-open' : ''}`} aria-hidden>▾</Text>
@@ -86,7 +89,7 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
                     || b.updatedAt - a.updatedAt
                 ).map((entry) => {
                   const observationKey = entry.observationKey ?? entry.scoutedBy ?? 'legacy'
-                  const detailLabel = label(opposite[by], entryKey(entry, opposite[by]))
+                  const detailLabel = label(opposite[by], entryKey(entry, opposite[by]), practiceMatches)
                   const url = '/pages/entry/index?' + [
                     ['eventCode', entryEventCode(entry)], ['matchId', entry.matchId],
                     ['teamNumber', entry.teamNumber], ['observationKey', observationKey]
@@ -103,6 +106,7 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
                       </View>
                       <View className='browser-observation-status'>
                         <Text>{t(entry.alliance === 'red' ? 'Red' : 'Blue')}</Text>
+                        {by === 'team' && (isPracticeMatchId(entry.matchId) || practiceMatches.has(normalizeMatchId(entry.matchId))) && <Text>{t('Practice match')}</Text>}
                         {entry.pendingSyncOperation && <Text className='entry-sync-pending'>{t('sync.queued')}</Text>}
                       </View>
                     </Button>
@@ -121,7 +125,7 @@ export default function ScoutingBrowser({ entries, eventName, names }: {
         <Button className='browser-control browser-more' onClick={() => setLimit(limit + pageSize)}>{t('Show more')}</Button>
       )}
       {groups.length > 0 && (
-        <Button className='browser-control browser-more' onClick={() => exportEntriesToExcel(groups.flatMap(([, group]) => group), eventName, names)}>
+        <Button className='browser-control browser-more' onClick={() => exportEntriesToExcel(groups.flatMap(([, group]) => group), eventName, names, practiceMatches)}>
           {t('Export to Excel')}
         </Button>
       )}
